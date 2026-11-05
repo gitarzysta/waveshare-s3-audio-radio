@@ -23,6 +23,7 @@ Internet radio and other projects for the **Waveshare ESP32-S3-AUDIO-Board** (SK
 - MP3, AAC and HLS streams (BBC, Polskie Radio), up to 99 stations with favourites, 36 preset stations
 - Station search in the [radio-browser.info](https://www.radio-browser.info/) directory (name, country, genre), with a preview in the browser and one-click adding
 - Web interface at `http://radio.local`: playback, station list, alarm, lights, Wi-Fi, status and Halloween tabs
+- Editable device name (Wi-Fi tab) for running several radios on one network; it sets both the `.local` address and the name your router sees, so `http://radio` often works too
 - Spoken station number (1–40) when switching, synthesized offline and built into the firmware
 - Alarm clock with NTP time, weekday schedule, LED sunrise, rising volume and a beep fallback when the stream fails
 - Sleep timer, tone control (bass / mid / treble), recently played titles

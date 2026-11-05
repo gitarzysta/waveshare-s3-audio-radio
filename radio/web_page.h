@@ -426,6 +426,14 @@ body.ap nav,body.ap .sta{display:none}
       <p class="muted">Radio uruchomi się ponownie i spróbuje najpierw tej sieci. Jeśli nie odpowie, połączy się z inną zapamiętaną. Sieć ukrytą wpisz ręcznie i zaznacz pole wyżej: radio spróbuje jej także wtedy, gdy jej nie widzi.</p>
     </form>
   </div>
+  <div class="card">
+    <h2>Nazwa urządzenia</h2>
+    <div class="row" style="flex-wrap:nowrap">
+      <input type="text" id="nameIn" maxlength="31" placeholder="radio" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button class="primary" id="nameSave">Zapisz</button>
+    </div>
+    <p class="muted" id="nameNote"></p>
+  </div>
   <div class="card" id="wifiDone" hidden>
     <h2>Zapisano</h2>
     <p id="doneMsg"></p>
@@ -523,7 +531,7 @@ body.ap nav,body.ap .sta{display:none}
     <ul class="dots">
       <li>Kliknij stację na liście, żeby jej słuchać. Radio pamięta ostatnią stację i głośność, a po włączeniu zasilania samo zaczyna grać.</li>
       <li>Przy starcie i każdej zmianie stacji radio mówi jej numer z listy, więc przełączając przyciskami wiesz, gdzie jesteś. Zapowiedź wyłączysz w zakładce Stacje.</li>
-      <li>Strona działa na każdym urządzeniu w tej samej sieci pod adresem <code>http://radio.local</code>. Jeśli adres się nie otwiera, użyj numeru IP z zakładki Stan albo rozłącz VPN.</li>
+      <li>Strona działa na każdym urządzeniu w tej samej sieci pod adresem <code id="helpHost">http://radio.local</code>. Jeśli adres się nie otwiera, użyj numeru IP z zakładki Stan albo rozłącz VPN.</li>
       <li>Nowe stacje znajdziesz wyszukiwarką w zakładce Stacje (katalog radio-browser.info, po nazwie, kraju i gatunku).</li>
       <li>Gwiazdką w zakładce Stacje oznaczysz ulubione. Mają przyciski w zakładce Radio, a na płytce przełącza je podwójne kliknięcie Key2.</li>
       <li>Wyłącznik czasowy ustawisz w zakładce Radio albo przyciskami Key1 + Key3. W ostatniej minucie muzyka powoli cichnie.</li>
@@ -882,9 +890,18 @@ $('otaCheck').onclick=async()=>{
 async function wifiInfo(){try{wifi=await (await fetch('/api/wifi',{cache:'no-store'})).json();renderWifi()}catch(e){}}
 
 const savedNames=()=>wifi.saved.map(s=>s.ssid);
-let ipTouched=false;
+let ipTouched=false,nameTouched=false;
+const localUrl=()=>`http://${wifi.name||'radio'}.local`;
+
+function renderName(){
+  if(!nameTouched)$('nameIn').value=wifi.name||'';
+  $('helpHost').textContent=localUrl();
+  $('nameNote').textContent=`Radio jest w sieci pod adresem ${localUrl()}, a przy wielu routerach także http://${wifi.name||'radio'}. `+
+    'Gdy masz kilka radioodbiorników, każdy powinien mieć inną nazwę. Dozwolone litery a–z, cyfry i myślnik; puste pole przywraca „radio”.';
+}
 
 function renderWifi(){
+  renderName();
   const ul=$('saved');ul.innerHTML='';
   if(!wifi.saved.length)ul.innerHTML='<li class="muted">Brak zapamiętanych sieci.</li>';
   wifi.saved.forEach(({ssid:s,ip,hidden,rssi,used})=>{
@@ -960,11 +977,11 @@ function showNets(list){
 }
 
 // reload: po restarcie radia czekaj, aż odpowie, i otwórz stronę (pod nowym adresem, jeśli strona
-// była otwarta po numerze IP, który się zmienia).
-function wifiDone(msg,reload,newIp){
+// była otwarta po numerze IP, który się zmienia, albo po nazwie, która się zmienia).
+function wifiDone(msg,reload,newIp,newName){
   $('doneMsg').textContent=msg;$('wifiDone').hidden=false;$('wifiDone').scrollIntoView({behavior:'smooth'});
   if(!reload)return;
-  const byIp=/^[0-9.]+$/.test(location.hostname),base=byIp&&newIp?`http://${newIp}`:'';
+  const byIp=/^[0-9.]+$/.test(location.hostname),target=byIp?newIp:newName,base=target?`http://${target}`:'';
   setTimeout(()=>{const t=setInterval(async()=>{try{
     await fetch(base+'/api/wifi',{cache:'no-store',mode:base?'no-cors':'cors'});
     clearInterval(t);if(base)location.href=base+'/#wifi';else location.reload();
@@ -992,8 +1009,19 @@ $('ipSave').onclick=async()=>{
   const d={ssid:wifi.connected,mode:st?'static':'dhcp',ip:$('ipAddr').value.trim(),mask:$('ipMask').value.trim(),gw:$('ipGw').value.trim(),dns:$('ipDns').value.trim()};
   const r=await (await post('/api/wifi/ip',d)).json();
   if(r.error){alert('Nie zapisano: '+r.error);return}
-  wifiDone(st?`Radio łączy się ponownie z adresem ${d.ip}. Strona otworzy się sama, gdy radio wróci (ok. 20 s); radio.local też zadziała.`:
-    'Radio łączy się ponownie i pobierze adres z routera. Strona odświeży się sama; jeśli była otwarta po numerze IP, użyj http://radio.local.',true,st?d.ip:'');
+  wifiDone(st?`Radio łączy się ponownie z adresem ${d.ip}. Strona otworzy się sama, gdy radio wróci (ok. 20 s); ${localUrl()} też zadziała.`:
+    `Radio łączy się ponownie i pobierze adres z routera. Strona odświeży się sama; jeśli była otwarta po numerze IP, użyj ${localUrl()}.`,true,st?d.ip:'');
+};
+$('nameIn').oninput=()=>nameTouched=true;
+$('nameSave').onclick=async()=>{
+  const r=await (await post('/api/wifi/name',{name:$('nameIn').value})).json();
+  if(r.error){alert('Nie zapisano: '+r.error);return}
+  const changed=r.name!==wifi.name;
+  wifi.name=r.name;nameTouched=false;renderName();
+  if(!changed)return;
+  if(apMode){wifiDone(`Nazwa „${r.name}” zadziała, gdy radio połączy się z siecią.`);return}
+  wifiDone(`Radio uruchamia się ponownie jako „${r.name}”. Strona otworzy się sama pod nową nazwą, gdy radio wróci (ok. 20 s). Jeśli tak się nie stanie, użyj adresu http://${wifi.ip}: router może potrzebować chwili na nową nazwę.`,
+    true,'',location.hostname.replace(/^[^.]+/,r.name));
 };
 
 $('scan').onclick=scan;
@@ -1008,10 +1036,10 @@ $('wifiForm').onsubmit=async e=>{
   }
   const r=await (await post('/api/wifi',d)).json();
   if(r.error){alert('Nie zapisano: '+r.error);return}
-  if(apMode)wifiDone(`Radio łączy się z siecią „${ssid}”. Połącz telefon z tą samą siecią i otwórz http://radio.local.`);
-  else wifiDone(`Radio uruchamia się ponownie i łączy z siecią „${ssid}”. Strona odświeży się sama, gdy radio wróci (do ok. 40 s). Jeśli telefon jest w innej sieci, przełącz go i otwórz http://radio.local.`,true);
+  if(apMode)wifiDone(`Radio łączy się z siecią „${ssid}”. Połącz telefon z tą samą siecią i otwórz ${localUrl()}.`);
+  else wifiDone(`Radio uruchamia się ponownie i łączy z siecią „${ssid}”. Strona odświeży się sama, gdy radio wróci (do ok. 40 s). Jeśli telefon jest w innej sieci, przełącz go i otwórz ${localUrl()}.`,true);
 };
-$('apCancel').onclick=()=>post('/api/wifi/cancel').then(()=>wifiDone('Radio wraca do zapamiętanych sieci. Połącz telefon z domową siecią i za chwilę otwórz http://radio.local.'));
+$('apCancel').onclick=()=>post('/api/wifi/cancel').then(()=>wifiDone(`Radio wraca do zapamiętanych sieci. Połącz telefon z domową siecią i za chwilę otwórz ${localUrl()}.`));
 
 // ---------- stan ----------
 

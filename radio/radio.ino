@@ -47,7 +47,7 @@
 #include "version.h"
 #include "web_page.h"
 
-static const char* HOSTNAME = "radio";
+static const char* DEFAULT_NAME = "radio";
 static const uint32_t RECONNECT_DELAY_MS = 5000;
 static const uint32_t ANNOUNCE_STALL_MS = 1500;
 static const uint32_t LOADING_SLOW_MS = 8000;      // dłuższe ładowanie = kłopot (pomarańczowa kometa)
@@ -132,6 +132,7 @@ Audio audio;
 WebServer server(80);
 DNSServer dns;
 Preferences prefs;
+String deviceName = DEFAULT_NAME;  // nazwa w sieci, klucz "host" w Preferences
 
 std::vector<Station> stations;
 int currentStation = 0;
@@ -1164,7 +1165,7 @@ void handleStatus() {
                 ",\"ip\":\"" + WiFi.localIP().toString() + "\"" +
                 ",\"rssi\":" + WiFi.RSSI() +
                 ",\"ssid\":\"" + jsonEscape(wifiSsid) + "\"" +
-                ",\"host\":\"" + HOSTNAME + ".local\"" +
+                ",\"host\":\"" + deviceName + ".local\"" +
                 ",\"battery\":" + battery +
                 ",\"loading\":" + (loading ? "true" : "false") +
                 ",\"trouble\":" + (streamTroubleNow() ? "true" : "false") +
@@ -1394,7 +1395,7 @@ void handleScan() {
 
 void handleWifiInfo() {
   static const char* REASONS[] = {"none", "failed", "button"};
-  String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"connected\":\"" +
+  String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"name\":\"" + deviceName + "\",\"connected\":\"" +
                 jsonEscape(wifiSsid) + "\",\"saved\":[";
   const auto& nets = wifinet::networks();
   for (size_t i = 0; i < nets.size(); i++) {
@@ -1452,6 +1453,36 @@ void handleWifiIp() {
   if (ssid == wifiSsid) restartAtMs = millis() + RESTART_DELAY_MS;
 }
 
+// Ta sama nazwa idzie do DHCP (DNS routera, np. radio.home, a przy sufiksie sieci też samo radio)
+// i do mDNS (radio.local). Jak etykieta DNS: małe litery, cyfry, myślnik tylko w środku. Limit 31
+// to bufor rdzenia (NetworkManager::setHostname). Same cyfry przeglądarka wzięłaby za adres IP.
+bool validDeviceName(const String& name) {
+  if (name.isEmpty() || name.length() > 31 || name[0] == '-' || name[name.length() - 1] == '-') return false;
+  bool letter = false;
+  for (char c : name) {
+    if (c >= 'a' && c <= 'z') letter = true;
+    else if (!(c >= '0' && c <= '9') && c != '-') return false;
+  }
+  return letter;
+}
+
+// Pusta nazwa = domyślna. W hotspocie bez restartu: nazwa zadziała przy łączeniu z siecią.
+void handleWifiName() {
+  String name = server.arg("name");
+  name.trim();
+  name.toLowerCase();
+  if (name.isEmpty()) name = DEFAULT_NAME;
+  if (!validDeviceName(name)) return sendError("nazwa: litery a-z, cyfry i myslnik w srodku, do 31 znakow, nie same cyfry");
+  bool changed = name != deviceName;
+  if (changed) {
+    prefPut("host", name == DEFAULT_NAME ? String() : name);
+    deviceName = name;
+    Serial.printf("Nazwa urządzenia: %s\n", name.c_str());
+  }
+  server.send(200, "application/json", "{\"ok\":true,\"name\":\"" + name + "\"}");
+  if (changed && !apMode) restartAtMs = millis() + RESTART_DELAY_MS;
+}
+
 const char* resetReasonText() {
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON: return "włączenie zasilania";
@@ -1493,7 +1524,7 @@ void handleDiag() {
           jsonField("bssid", WiFi.BSSIDstr()) + jsonField("channel", WiFi.channel()) + jsonField("rssi", WiFi.RSSI()) +
           jsonField("ip", WiFi.localIP().toString()) + jsonField("mask", WiFi.subnetMask().toString()) +
           jsonField("gw", WiFi.gatewayIP().toString()) + jsonField("dns", WiFi.dnsIP().toString()) +
-          jsonField("mac", macStr) + jsonField("host", String(HOSTNAME) + ".local") + "}";
+          jsonField("mac", macStr) + jsonField("host", deviceName + ".local") + "}";
   json += ",\"sys\":{\"uptime\":" + String(millis() / 1000) + jsonField("reset", resetReasonText()) +
           ",\"temp\":" + String(temperatureRead(), 1) + jsonField("heap", ESP.getFreeHeap()) +
           jsonField("heapMin", ESP.getMinFreeHeap()) + jsonField("psram", ESP.getFreePsram()) +
@@ -1554,6 +1585,7 @@ void setupRoutes() {
   server.on("/api/wifi", HTTP_POST, handleSaveWifi);
   server.on("/api/wifi/forget", HTTP_POST, handleForgetWifi);
   server.on("/api/wifi/ip", HTTP_POST, handleWifiIp);
+  server.on("/api/wifi/name", HTTP_POST, handleWifiName);
   if (apMode) {
     server.on("/api/wifi/cancel", HTTP_POST, [] {  // powrót do zapisanych sieci bez zmian
       sendOk();
@@ -1618,8 +1650,8 @@ void prefPut(const char* key, const String& value) {
 // Lista sieci i wybór przy starcie: wifinet.cpp. Tu tylko tryb, nazwa hosta i zapamiętanie wyniku.
 bool connectWifi() {
   if (wifinet::empty()) return false;
+  WiFi.setHostname(deviceName.c_str());  // przed mode(): rdzeń stosuje nazwę tylko przy włączaniu STA
   WiFi.mode(WIFI_STA);
-  WiFi.setHostname(HOSTNAME);
   WiFi.setSleep(false);  // płynniejszy strumień
   if (!wifinet::connect()) return false;
   wifiSsid = wifinet::connectedSsid();
@@ -1862,6 +1894,10 @@ void setup() {
   titleLock = xSemaphoreCreateMutex();
 
   prefs.begin("radio", false);
+  if (prefs.isKey("host")) {
+    String saved = prefs.getString("host");
+    if (validDeviceName(saved)) deviceName = saved;
+  }
   ota::begin();
   wifinet::begin();
   fsReady = FFat.begin(true);
@@ -1917,9 +1953,9 @@ void setup() {
     Serial.printf("Połączono, IP: %s\n", WiFi.localIP().toString().c_str());
     configTzTime(TIME_ZONE, "pool.ntp.org", "time.google.com");
     mics::setClapDetection(clapEnabled, clapSensitivity);
-    if (MDNS.begin(HOSTNAME)) {
+    if (MDNS.begin(deviceName.c_str())) {
       MDNS.addService("http", "tcp", 80);
-      Serial.printf("Strona: http://%s.local\n", HOSTNAME);
+      Serial.printf("Strona: http://%s.local\n", deviceName.c_str());
     }
     setupRoutes();
     if (resume) play(currentStation);
