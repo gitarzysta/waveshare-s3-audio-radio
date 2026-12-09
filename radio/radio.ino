@@ -701,7 +701,8 @@ void audioInfo(Audio::msg_t m) {
     slowStreamCount++;
   }
   // Biblioteka sama łączy się ponownie; do pierwszej ramki to znów ładowanie, tyle że z kłopotem.
-  if (m.e == Audio::evt_info && m.msg && strcmp(m.msg, "Stream lost") == 0) {
+  // 4.0.0: „Stream lost”, 4.0.1: „Stream lost -> reconnect”.
+  if (m.e == Audio::evt_info && m.msg && strncmp(m.msg, "Stream lost", 11) == 0) {
     loading = true;
     streamTrouble = true;
     streamLosses++;
