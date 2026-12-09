@@ -9,7 +9,7 @@ profiles:
       - platform: esp32:esp32 (3.3.12)
         platform_index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
     libraries:
-      - ESP32-audioI2S-master (4.0.0)
+      - ESP32-audioI2S-master (4.0.1)
       - Adafruit NeoPixel (1.15.5)
 
 default_profile: audio-board

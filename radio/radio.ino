@@ -1502,6 +1502,14 @@ const char* resetReasonText() {
 String jsonField(const char* name, const String& value) { return String(",\"") + name + "\":\"" + jsonEscape(value) + "\""; }
 String jsonField(const char* name, long value) { return String(",\"") + name + "\":" + value; }
 
+// Najmniejszy zapas stosu zadań, w których biblioteka audio woła nasze funkcje: "PeriodicTask"
+// biblioteki (dekodowanie, audio_process_i2s, audioInfo z dekodera; ok. 4 KB stosu) i "audio"
+// (sieć, SSL). Do diagnozy restartów na niektórych strumieniach; -1 = zadania nie ma.
+long stackFree(const char* task) {
+  TaskHandle_t h = xTaskGetHandle(task);
+  return h ? (long)uxTaskGetStackHighWaterMark(h) : -1L;
+}
+
 void handleDiag() {
   StreamStats st = streamStats;
   uint8_t mac[6];
@@ -1534,7 +1542,8 @@ void handleDiag() {
           jsonField("sdk", ESP.getSdkVersion()) + jsonField("build", __DATE__ " " __TIME__) +
           jsonField("audioGap", audioGap.value()) + jsonField("audioLoop", audioLoopTime.value()) +
           jsonField("mainLoop", mainLoopTime.value()) + jsonField("web", webTime.value()) +
-          jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) + "}}";
+          jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) +
+          jsonField("decStack", stackFree("PeriodicTask")) + jsonField("audioStack", stackFree("audio")) + "}}";
   server.send(200, "application/json", json);
 }
 
