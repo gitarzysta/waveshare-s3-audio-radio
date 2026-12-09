@@ -22,7 +22,7 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "clap.heard":"Słyszane klaśnięcia: {n}, ostatnie {db} dBFS.","clap.try":"Klaśnij raz, żeby sprawdzić, czy radio słyszy.",
 "clap.low":"Niska","clap.mid":"Średnia","clap.high":"Wysoka",
 
-"st.list":"Lista stacji","st.list.info":"Numer stacji to jej miejsce na liście; w tej kolejności przełączają przytrzymane Key1 i Key3.",
+"st.list":"Lista stacji","st.list.info":"Numer stacji to jej miejsce na liście; w tej kolejności przełączają przytrzymane K1 i K3.",
 "st.ann":"Zapowiedź numeru","st.ann.on":"Wypowiadaj numer stacji przy starcie i przy zmianie stacji",
 "st.ann.info":"Nagrania liczebników od 1 do 40 są zapisane w radiu i działają bez internetu. Stacje od 41. (lista mieści 99) grają bez zapowiedzi.",
 "st.find":"Szukaj stacji","st.find.ph":"Nazwa, np. Trójka, BBC, Jazz","st.country":"Kraj","st.genre":"Gatunek","search":"Szukaj",
@@ -166,8 +166,8 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "hw.pick":"Wybierz plik MP3.","hw.big":"Plik jest większy niż 3 MB.","hw.uploading":"Wgrywanie…",
 
 "help.keys":"Przyciski na płytce","help.key":"Przycisk","help.short":"Krótko","help.hold":"Przytrzymanie",
-"help.k1":"Ciszej","help.k1h":"Poprzednia stacja","help.k2":"Graj / stop; dwa razy szybko: następna ulubiona stacja",
-"help.k2h":"Wygaś / przywróć diody na czas grania","help.k3":"Głośniej","help.k3h":"Następna stacja",
+"help.k1":"Głośniej","help.k1h":"Następna stacja","help.k2":"Graj / stop; dwa razy szybko: następna ulubiona stacja",
+"help.k2h":"Wygaś / przywróć diody na czas grania","help.k3":"Ciszej","help.k3h":"Poprzednia stacja",
 "help.boot":"Następny tryb diod (jak na liście w zakładce Światło)",
 "help.booth":"3 s: tryb konfiguracji Wi-Fi (zapisane sieci zostają); w nim 3 s: powrót bez zmian",
 "help.k13":"Naciśnięte razem: wyłącznik czasowy 30 → 60 → 90 min → wyłączony. Diody pokażą czas (jedna fioletowa = 15 min); jedna czerwona = wyłączony.",
@@ -179,7 +179,7 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "help.use3":"Strona działa na każdym urządzeniu w tej samej sieci pod adresem <code class=\"helpHost\">http://radio.local</code>. Jeśli adres się nie otwiera, użyj numeru IP z zakładki Stan albo rozłącz VPN.",
 "help.use4":"Nowe stacje znajdziesz wyszukiwarką w zakładce Stacje (katalog radio-browser.info, po nazwie, kraju i gatunku).",
 "help.use5":"Gwiazdką w zakładce Stacje oznaczysz ulubione. Mają przyciski w zakładce Radio, a na płytce przełącza je podwójne kliknięcie Key2.",
-"help.use6":"Wyłącznik czasowy ustawisz w zakładce Radio albo przyciskami Key1 + Key3. W ostatniej minucie muzyka powoli cichnie.",
+"help.use6":"Wyłącznik czasowy ustawisz w zakładce Radio albo przyciskami K1 + K3. W ostatniej minucie muzyka powoli cichnie.",
 "help.use7":"Gdy strumień się urwie, radio po kilku sekundach samo połączy się ponownie.",
 "help.use8":"Zakładka z dynią to straszak na Halloween: po usłyszeniu głosu radio krzyczy z wgranego pliku, a diody świecą jak oczy.",
 "help.use9":"Zmiany zrobione przyciskami pojawiają się na stronie po kilku sekundach.",

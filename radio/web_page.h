@@ -309,7 +309,7 @@ if(DICT)document.documentElement.classList.add('i18n');
 <section data-tab="stacje">
   <div class="card">
     <h2 data-i="st.list">Station list</h2>
-    <p class="muted" data-i="st.list.info">A station's number is its place on the list; holding Key1 or Key3 steps through the stations in this order.</p>
+    <p class="muted" data-i="st.list.info">A station's number is its place on the list; holding K1 or K3 steps through the stations in this order.</p>
     <ul id="manage"></ul>
   </div>
   <div class="card">
@@ -543,11 +543,11 @@ if(DICT)document.documentElement.classList.add('i18n');
     <h2 data-i="help.keys">Buttons on the board</h2>
     <table>
       <tr><th data-i="help.key">Button</th><th data-i="help.short">Short press</th><th data-i="help.hold">Hold</th></tr>
-      <tr><td>Key1</td><td data-i="help.k1">Volume down</td><td data-i="help.k1h">Previous station</td></tr>
-      <tr><td>Key2</td><td data-i="help.k2">Play / stop; double press: next favourite station</td><td data-i="help.k2h">Turn LEDs off / on while playing</td></tr>
-      <tr><td>Key3</td><td data-i="help.k3">Volume up</td><td data-i="help.k3h">Next station</td></tr>
+      <tr><td>K1/+</td><td data-i="help.k1">Volume up</td><td data-i="help.k1h">Next station</td></tr>
+      <tr><td>K2/SET</td><td data-i="help.k2">Play / stop; double press: next favourite station</td><td data-i="help.k2h">Turn LEDs off / on while playing</td></tr>
+      <tr><td>K3/-</td><td data-i="help.k3">Volume down</td><td data-i="help.k3h">Previous station</td></tr>
       <tr><td>BOOT</td><td data-i="help.boot">Next LED mode (in the order of the Lights tab)</td><td data-i="help.booth">3 s: Wi-Fi setup mode (saved networks are kept); 3 s again in it: back without changes</td></tr>
-      <tr><td>Key1 + Key3</td><td colspan="2" data-i="help.k13">Pressed together: sleep timer 30 → 60 → 90 min → off. The LEDs show the time (one purple = 15 min); one red = off.</td></tr>
+      <tr><td>K1 + K3</td><td colspan="2" data-i="help.k13">Pressed together: sleep timer 30 → 60 → 90 min → off. The LEDs show the time (one purple = 15 min); one red = off.</td></tr>
       <tr><td>RESET</td><td colspan="2" data-i="help.reset">Restarts the radio (settings are kept)</td></tr>
     </table>
     <p class="muted" data-i="help.alarm">While the alarm beeps, any button only silences it.</p>
@@ -561,7 +561,7 @@ if(DICT)document.documentElement.classList.add('i18n');
       <li data-i="help.use3">This page works on any device in the same network at <code class="helpHost">http://radio.local</code>. If that address does not open, use the IP number from the Status tab or disconnect your VPN.</li>
       <li data-i="help.use4">Find new stations with the search in the Stations tab (radio-browser.info directory, by name, country and genre).</li>
       <li data-i="help.use5">Mark favourites with the star in the Stations tab. They get buttons in the Radio tab, and a double press of Key2 steps through them on the board.</li>
-      <li data-i="help.use6">Set the sleep timer in the Radio tab or with Key1 + Key3. In the last minute the music slowly fades out.</li>
+      <li data-i="help.use6">Set the sleep timer in the Radio tab or with K1 + K3. In the last minute the music slowly fades out.</li>
       <li data-i="help.use7">When a stream drops, the radio reconnects by itself after a few seconds.</li>
       <li data-i="help.use8">The pumpkin tab is a Halloween scarer: when it hears a voice, the radio screams from an uploaded file and the LEDs glow like eyes.</li>
       <li data-i="help.use9">Changes made with the buttons show up on this page after a few seconds.</li>

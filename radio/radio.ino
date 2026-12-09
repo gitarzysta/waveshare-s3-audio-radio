@@ -2,10 +2,10 @@
 // Sterowanie przez przeglądarkę: http://radio.local
 //
 // Przyciski (jak w słuchawkach Bluetooth):
-//   Key1  krótko = ciszej,  przytrzymanie = poprzednia stacja
-//   Key2  krótko = graj/stop, dwa razy szybko = następna ulubiona stacja,
-//         przytrzymanie = wygaś/przywróć diody na czas grania
-//   Key3  krótko = głośniej, przytrzymanie = następna stacja
+//   Key1 (nadruk „K1/+”)    krótko = głośniej, przytrzymanie = następna stacja
+//   Key2 (nadruk „K2/SET”)  krótko = graj/stop, dwa razy szybko = następna ulubiona stacja,
+//                           przytrzymanie = wygaś/przywróć diody na czas grania
+//   Key3 (nadruk „K3/-”)    krótko = ciszej, przytrzymanie = poprzednia stacja
 //   Key1 + Key3 razem = wyłącznik czasowy 30 → 60 → 90 min → wyłączony
 //   BOOT  krótko = następny tryb diod, przytrzymanie 3 s = tryb konfiguracji Wi-Fi (zapisane sieci zostają),
 //         w trybie konfiguracji przytrzymanie 3 s = powrót bez zmian
@@ -1847,9 +1847,10 @@ void handleButtons() {
   }
   if (alarmRun.beeping && (e1 != ButtonEvent::None || e2 != ButtonEvent::None || e3 != ButtonEvent::None)) return stop();
 
+  // Jak nadruk na płytce: K1/+ głośniej i następna stacja, K3/- ciszej i poprzednia.
   switch (e1) {
-    case ButtonEvent::Click: changeVolume(-1); break;
-    case ButtonEvent::LongPress: switchStation(-1); break;
+    case ButtonEvent::Click: changeVolume(+1); break;
+    case ButtonEvent::LongPress: switchStation(+1); break;
     default: break;
   }
   switch (e2) {
@@ -1859,8 +1860,8 @@ void handleButtons() {
     default: break;
   }
   switch (e3) {
-    case ButtonEvent::Click: changeVolume(+1); break;
-    case ButtonEvent::LongPress: switchStation(+1); break;
+    case ButtonEvent::Click: changeVolume(-1); break;
+    case ButtonEvent::LongPress: switchStation(-1); break;
     default: break;
   }
 }
