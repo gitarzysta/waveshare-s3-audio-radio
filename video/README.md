@@ -58,6 +58,7 @@ Wszystkie ujęcia powstają bez kamery (Node 24, Chrome, ffmpeg w PATH); każde 
 - `screen` — `node video/rec/panel.mjs [id …]`: prawdziwy panel radia (`RADIO`, domyślnie `http://radio`) w Chrome 1280×720 ×1,5, z rysowanym paskiem adresu i kursorem. Odpowiedzi `/api/*` przechodzą przez `mask.mjs`: nazwy sieci, adresy IP, MAC/BSSID i adresy z sieci domowej zamienione na przykładowe (Home-WiFi, 192.168.1.50, 02:00:5E:…). Skrypt niczego nie zapisuje w radiu (bez Save, Install, Add, Delete), ale włącza granie, zmienia stację i tryb diod — na końcu przywraca stację, głośność i diody sprzed nagrania. `outro-github` pokazuje listę wydań, bo opisy commitów na stronie głównej są po polsku.
 - `camera` — `node video/rec/device.mjs [id …]`: płytka narysowana od zera (bez zdjęć Waveshare) w `device.html`, efekty diod przeniesione z `radio/leds.cpp`, klatka po klatce 30 kl./s. Zdarzenia sceny (naciśnięcia, diody, podpisy, stan radia) są w `SCENES` w sekundach.
 - `phone` — `node video/rec/phone.mjs [id …]`: lista Wi-Fi (`phone-wifi.html`, ogólny wygląd) i strona radia w widoku 390×844 w trybie hotspotu; `/api/wifi`, `/api/scan` i każdy zapis obsługuje skrypt, więc nic nie trafia do radia.
+- `node video/rec/still.mjs` — rysunek płytki z opisem przycisków do README (`docs/img/board-buttons.jpg`).
 - `python video/montage.py` składa film (odcinki w `work/segments` są przebudowywane tylko po zmianie klipu albo lektora).
 
 Po dogrywce lektora: nagraj ponownie obraz tej wypowiedzi (`… .mjs <id>`), bo długość ujęcia idzie za wypowiedzią, i uruchom `montage.py`.

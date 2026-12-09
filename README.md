@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/img/radio-hero.svg" alt="Animated drawing of the radio from the web interface: a wooden radio under a night sky with a glowing LED ring around the speaker" width="100%"></p>
 
-Internet radio and other projects for the **Waveshare ESP32-S3-AUDIO-Board** (SKU 32184, sold as "AI Smart Speaker"): ESP32-S3R8, ES8311 speaker codec, ES7210 microphone array, 7 RGB LEDs, three buttons.
+Internet radio and other projects for the **[Waveshare ESP32-S3-AUDIO-Board](https://www.waveshare.com/esp32-s3-audio-board.htm)** (SKU 32184, sold as "AI Smart Speaker"; photos and documentation on the product page): ESP32-S3R8, ES8311 speaker codec, ES7210 microphone array, 7 RGB LEDs, three buttons plus BOOT and RESET.
 
 **Video tutorial (6.5 min):** first Wi-Fi setup, what every button does, what the LED colours mean, and a tour of the web panel.
 
@@ -37,6 +37,10 @@ Internet radio and other projects for the **Waveshare ESP32-S3-AUDIO-Board** (SK
 - Updates over Wi-Fi from GitHub releases (Status tab), including going back to an earlier version
 - Halloween mode: hide the board in a mask, and when someone speaks nearby it plays a scream, with the LEDs glowing like eyes in time with the sound
 - Buttons work like Bluetooth headphones: K1/+ and K3/- change the volume, hold them to change the station, K2/SET is play/stop (as printed on the board)
+
+<p align="center"><img src="docs/img/board-buttons.jpg" alt="Drawing of the board with labelled buttons: K1/+ volume up, hold for next station; K2/SET play/stop, double press for the next favourite, hold to turn the LEDs off; K3/- volume down, hold for previous station; BOOT next light mode, hold 3 s for Wi-Fi setup; RESET restart; USB-C power; 7 RGB LEDs" width="800"></p>
+
+Press K1/+ and K3/- together for the sleep timer (30, 60, 90 minutes, off). The Help tab in the web interface lists the buttons and the LED signals.
 
 ## Building the radio
 
