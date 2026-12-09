@@ -127,6 +127,8 @@ static const Station DEFAULT_STATIONS[] = {
     {"NPR", "https://npr-ice.streamguys1.com/live.mp3"},
     {"LBC News", "http://media-ice.musicradio.com/LBCUKMP3Low"},
     {"Times Radio", "https://timesradio.wireless.radio/stream"},
+    // Muzyka z Kalifornii (sprawdzone na radiu 2026-12-09: AAC 48 kb/s przez StreamTheWorld).
+    {"Highway 1", "https://playerservices.streamtheworld.com/api/livestream-redirect/KOITHD2AAC.aac"},
 };
 
 Audio audio;
