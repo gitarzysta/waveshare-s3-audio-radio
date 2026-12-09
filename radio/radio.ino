@@ -33,7 +33,6 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_core_dump.h>
-#include <esp_flash.h>
 #include <esp_mac.h>
 #include <time.h>
 #include <vector>
@@ -441,8 +440,10 @@ void sendAudio(AudioCmd cmd, const char* arg, uint8_t value) {
   if (xQueueSend(audioQueue, &msg, pdMS_TO_TICKS(100)) != pdTRUE) Serial.println("Kolejka audio pełna");
 }
 
-// Ostatni adres strumienia (z zadania audio): po „Stream lost” łączymy od nowa sami, bo biblioteka
-// łączy się wprost z adresem po przekierowaniu i przedstawia się przy tym jako Chrome (decoder_task.h).
+// Ostatni adres strumienia (z zadania audio). Po „Stream lost” biblioteka sama łączy się ponownie, ale
+// z adresem po przekierowaniu i jako Chrome (decoder_task.h). Przy stacji bez przekierowania to
+// wystarcza; przy przekierowanej (StreamTheWorld) radio przerywa to połączenie i łączy się od nowa
+// z adresem stacji, żeby przekierowanie poszło jako VLC.
 char streamUrl[sizeof(AudioMsg::arg)];
 volatile bool streamReconnect = false;
 
@@ -587,7 +588,8 @@ void audioTask(void*) {
     audioLoopTime.add(micros() - t0);
     if (streamReconnect) {
       streamReconnect = false;
-      if (streamUrl[0] && !announcing) {
+      if (streamUrl[0] && !announcing && streamInfo(streamHost) != streamUrl) {
+        audio.stopSong();
         audio.connecttohost(streamUrl);
         useVlcUserAgent(audio);
       }
@@ -1568,22 +1570,6 @@ String crashJson() {
          ",\"corrupt\":" + (sum.exc_bt_info.corrupted ? "true" : "false") + "}";
 }
 
-// Cały zapis coredump (ELF) do analizy: esp-coredump info_corefile -c coredump.bin -t raw radio.ino.elf
-void handleCoredump() {
-  size_t addr = 0, size = 0;
-  if (esp_core_dump_image_check() != ESP_OK || esp_core_dump_image_get(&addr, &size) != ESP_OK || !size)
-    return sendError("brak zapisu bledu");
-  server.setContentLength(size);
-  server.sendHeader("Content-Disposition", "attachment; filename=coredump.bin");
-  server.send(200, "application/octet-stream", "");
-  uint8_t buf[1024];
-  for (size_t off = 0; off < size; off += sizeof(buf)) {
-    size_t n = min(sizeof(buf), size - off);
-    if (esp_flash_read(nullptr, buf, addr + off, n) != ESP_OK) break;
-    server.sendContent((const char*)buf, n);
-  }
-}
-
 void handleDiag() {
   StreamStats st = streamStats;
   uint8_t mac[6];
@@ -1683,7 +1669,6 @@ void setupRoutes() {
   } else {
     server.on("/api/status", HTTP_GET, handleStatus);
     server.on("/api/diag", HTTP_GET, handleDiag);
-    server.on("/api/coredump", HTTP_GET, handleCoredump);
     server.on("/api/levels", HTTP_GET, handleLevels);
     server.on("/api/stations", HTTP_GET, handleStations);
     server.on("/api/play", HTTP_POST, handlePlay);

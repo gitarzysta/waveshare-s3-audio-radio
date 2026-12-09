@@ -7,6 +7,8 @@
 // 2026-12-09: „Stack canary watchpoint triggered (PeriodicTask)”, 3568 B zajęte, restart). Dlatego
 // po setPinout() zatrzymujemy zadanie biblioteki i uruchamiamy tę samą pętlę (audioTaskWrapper) na
 // większym stosie. Składowe są prywatne; jawna instancja szablonu omija kontrolę dostępu legalnie.
+// Statyczny stos biblioteki (xAudioStack, 4,1 KB wewnętrznego RAM) zostaje przy tym nieużywany;
+// bez łatania biblioteki nie da się go zwolnić.
 // Wołaj zaraz po audio.setPinout(); false = brak pamięci na stos (wtedy nie ma dźwięku).
 bool enlargeDecoderStack(Audio& audio);
 
