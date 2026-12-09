@@ -440,17 +440,20 @@ void sendAudio(AudioCmd cmd, const char* arg, uint8_t value) {
   if (xQueueSend(audioQueue, &msg, pdMS_TO_TICKS(100)) != pdTRUE) Serial.println("Kolejka audio pełna");
 }
 
-// Ostatni adres strumienia (z zadania audio). Po „Stream lost” biblioteka sama łączy się ponownie, ale
-// z adresem po przekierowaniu i jako Chrome (decoder_task.h). Przy stacji bez przekierowania to
-// wystarcza; przy przekierowanej (StreamTheWorld) radio przerywa to połączenie i łączy się od nowa
-// z adresem stacji, żeby przekierowanie poszło jako VLC.
+// Ostatni adres strumienia (z zadania audio). Po „Stream lost” biblioteka sama łączy się ponownie
+// z adresem stacji. Przy stacji bez przekierowania to wystarcza. Przy przekierowanej (StreamTheWorld)
+// to połączenie nie rusza, choć przekierowanie idzie już jako VLC (sprawdzone 2026-12-09 przez
+// zamknięcie gniazda strumienia: Highway 1 zrywał się wtedy co ok. 13 s), więc radio je przerywa
+// i łączy się od nowa tak samo jak przy wyborze stacji.
 char streamUrl[sizeof(AudioMsg::arg)];
 volatile bool streamReconnect = false;
+volatile bool streamRedirected = false;  // biblioteka poszła za przekierowaniem („next URL”)
 
 void runAudioCommand(const AudioMsg& msg) {
   switch (msg.cmd) {
     case AudioCmd::PlayUrl:
       strlcpy(streamUrl, msg.arg, sizeof(streamUrl));
+      streamRedirected = false;
       audio.connecttohost(msg.arg);
       useVlcUserAgent(audio);
       break;
@@ -588,7 +591,7 @@ void audioTask(void*) {
     audioLoopTime.add(micros() - t0);
     if (streamReconnect) {
       streamReconnect = false;
-      if (streamUrl[0] && !announcing && streamInfo(streamHost) != streamUrl) {
+      if (streamUrl[0] && !announcing && streamRedirected) {
         audio.stopSong();
         audio.connecttohost(streamUrl);
         useVlcUserAgent(audio);
@@ -717,6 +720,7 @@ void audioInfo(Audio::msg_t m) {
     loading = false;
     if (!playStartMs) playStartMs = millis();
   }
+  if (m.e == Audio::evt_info && m.msg && strncmp(m.msg, "next URL", 8) == 0) streamRedirected = true;
   if (m.e == Audio::evt_info && m.msg && strcmp(m.msg, "slow stream") == 0) {
     slowStreamMs = millis();
     slowStreamCount++;
