@@ -441,9 +441,18 @@ void sendAudio(AudioCmd cmd, const char* arg, uint8_t value) {
   if (xQueueSend(audioQueue, &msg, pdMS_TO_TICKS(100)) != pdTRUE) Serial.println("Kolejka audio pełna");
 }
 
+// Ostatni adres strumienia (z zadania audio): po „Stream lost” łączymy od nowa sami, bo biblioteka
+// łączy się wprost z adresem po przekierowaniu i przedstawia się przy tym jako Chrome (decoder_task.h).
+char streamUrl[sizeof(AudioMsg::arg)];
+volatile bool streamReconnect = false;
+
 void runAudioCommand(const AudioMsg& msg) {
   switch (msg.cmd) {
-    case AudioCmd::PlayUrl: audio.connecttohost(msg.arg); break;
+    case AudioCmd::PlayUrl:
+      strlcpy(streamUrl, msg.arg, sizeof(streamUrl));
+      audio.connecttohost(msg.arg);
+      useVlcUserAgent(audio);
+      break;
     case AudioCmd::PlayFile:
       // Bez jawnego stopSong() zapowiedź włączona w trakcie buforowania strumienia bywała
       // zamykana od razu, bez zdarzenia eof.
@@ -455,7 +464,10 @@ void runAudioCommand(const AudioMsg& msg) {
         streamPending = true;
       }
       break;
-    case AudioCmd::Stop: audio.stopSong(); break;
+    case AudioCmd::Stop:
+      streamUrl[0] = 0;
+      audio.stopSong();
+      break;
     case AudioCmd::Volume: audio.setVolume(msg.value); break;
     case AudioCmd::Tone: audio.setTone((int8_t)msg.arg[0], (int8_t)msg.arg[1], (int8_t)msg.arg[2]); break;
   }
@@ -573,6 +585,13 @@ void audioTask(void*) {
     lastLoopUs = t0;
     audio.loop();
     audioLoopTime.add(micros() - t0);
+    if (streamReconnect) {
+      streamReconnect = false;
+      if (streamUrl[0] && !announcing) {
+        audio.connecttohost(streamUrl);
+        useVlcUserAgent(audio);
+      }
+    }
     audioRunning = audio.isRunning();
     if (millis() - lastStats >= STREAM_STATS_MS) {
       lastStats = millis();
@@ -703,6 +722,7 @@ void audioInfo(Audio::msg_t m) {
   // Biblioteka sama łączy się ponownie; do pierwszej ramki to znów ładowanie, tyle że z kłopotem.
   // 4.0.0: „Stream lost”, 4.0.1: „Stream lost -> reconnect”.
   if (m.e == Audio::evt_info && m.msg && strncmp(m.msg, "Stream lost", 11) == 0) {
+    streamReconnect = true;
     loading = true;
     streamTrouble = true;
     streamLosses++;

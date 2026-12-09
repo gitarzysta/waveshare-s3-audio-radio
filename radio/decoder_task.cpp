@@ -12,11 +12,13 @@ struct AudioTaskFn { typedef void (*type)(void*); friend type get(AudioTaskFn); 
 struct AudioTaskRunning { typedef bool Audio::*type; friend type get(AudioTaskRunning); };
 struct AudioTaskHandle { typedef TaskHandle_t Audio::*type; friend type get(AudioTaskHandle); };
 struct AudioTaskCore { typedef uint8_t Audio::*type; friend type get(AudioTaskCore); };
+struct AudioAltAgent { typedef bool Audio::*type; friend type get(AudioAltAgent); };
 template struct AudioPrivate<AudioStopTask, &Audio::stopAudioTask>;
 template struct AudioPrivate<AudioTaskFn, &Audio::audioTaskWrapper>;
 template struct AudioPrivate<AudioTaskRunning, &Audio::m_f_audioTaskIsRunning>;
 template struct AudioPrivate<AudioTaskHandle, &Audio::m_audioTaskHandle>;
 template struct AudioPrivate<AudioTaskCore, &Audio::m_audioTaskCoreId>;
+template struct AudioPrivate<AudioAltAgent, &Audio::m_f_alternative_user_agent>;
 
 }  // namespace
 
@@ -33,3 +35,5 @@ bool enlargeDecoderStack(Audio& audio) {
   audio.*get(AudioTaskHandle()) = h;
   return true;
 }
+
+void useVlcUserAgent(Audio& audio) { audio.*get(AudioAltAgent()) = true; }
