@@ -40,6 +40,7 @@
 
 #include "Audio.h"
 #include "board.h"
+#include "decoder_task.h"
 #include "leds.h"
 #include "mics.h"
 #include "ota.h"
@@ -131,6 +132,7 @@ static const Station DEFAULT_STATIONS[] = {
 };
 
 Audio audio;
+
 WebServer server(80);
 DNSServer dns;
 Preferences prefs;
@@ -1976,6 +1978,7 @@ void setup() {
 
   Audio::audio_info_callback = audioInfo;
   audio.setPinout(board::I2S_BCLK, board::I2S_LRCK, board::I2S_DOUT, board::I2S_MCLK);
+  if (!enlargeDecoderStack(audio)) Serial.println("Brak pamięci na stos dekodera – nie będzie dźwięku");
   audio.setOutputSampleRate(Audio::SR_48000);  // kodek skonfigurowany na stałe 48 kHz
   audio.setVolume(volume);
   audio.setTone(tone3[0], tone3[1], tone3[2]);
