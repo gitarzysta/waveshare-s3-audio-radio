@@ -352,6 +352,13 @@ if(DICT)document.documentElement.classList.add('i18n');
     <div class="muted" id="clockDay"></div>
   </div>
   <div class="card">
+    <h2 data-i="tz.title">Time zone</h2>
+    <label class="row"><input type="checkbox" id="tzAuto"> <span data-i="tz.auto">Set automatically from location</span></label>
+    <div class="field"><span data-i="tz.zone">Zone</span><select id="tzSel"></select></div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="tzSave" data-i="save">Save</button><button id="tzHere" data-i="tz.here">Same as this device</button><span class="muted" id="tzSaved"></span></div>
+    <p class="muted" id="tzNote"></p>
+  </div>
+  <div class="card">
     <h2 data-i="nav.alarm">Alarm</h2>
     <label class="row"><input type="checkbox" id="alOn"> <span data-i="enabled">On</span></label>
     <div class="field"><span data-i="al.time">Time</span><input type="time" id="alTime" value="07:00"></div>
@@ -372,7 +379,7 @@ if(DICT)document.documentElement.classList.add('i18n');
       <li data-i="al.how3">If the station does not start within 30 s (e.g. no internet), the radio beeps.</li>
       <li data-i="al.how4">Any button, any change on this page or a clap ends the fade-in and the sunrise. Key2 or any other button silences the beeping.</li>
       <li data-i="al.how5">An untouched alarm plays for at most an hour (beeping for 10 minutes). If the radio is already playing, the alarm does not change the station.</li>
-      <li data-i="al.how6">The radio gets the time from the internet (Central European Time, with daylight saving). After a power cut the alarm works again as soon as the radio connects to Wi-Fi.</li>
+      <li data-i="al.how6">The radio gets the time from the internet, in the time zone set above (with daylight saving where it applies). After a power cut the alarm works again as soon as the radio connects to Wi-Fi.</li>
     </ul>
   </div>
 </section>
@@ -707,7 +714,7 @@ function showTab(){
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id));
   window.scrollTo(0,0);
   if(id==='wifi'&&!apMode)wifiInfo();
-  if(id==='budzik')renderAlarm(true);
+  if(id==='budzik'){renderAlarm(true);setTimeout(tzInfo)}  // po wczytaniu całego skryptu (let tzZones niżej)
   if(id==='stan')diag();
 }
 window.onhashchange=showTab;
@@ -847,6 +854,50 @@ $('alSave').onclick=async()=>{
   const[h,m]=($('alTime').value||'07:00').split(':').map(Number);
   await post('/api/alarm',{on:$('alOn').checked?1:0,h,m,days:alDaysSel,station:$('alStation').value,vol:$('alVol').value,ramp:$('alRamp').value,sunrise:$('alSun').value});
   await status();renderAlarm(true);$('alSaved').textContent=T('al.saved','saved');
+};
+// Strefa czasowa: lista z radia (nazwa IANA → reguła), stare nazwy (=nowa) tylko do rozpoznania
+// strefy przeglądarki. Tryb automatyczny: radio pyta usługę geolokalizacji po adresie IP.
+let tzZones=null,tzAlias={},tzCur=null,tzTouched=false;
+async function tzInfo(){
+  try{
+    if(!tzZones){
+      tzZones=[];
+      for(const line of (await (await fetch('/api/tz/zones')).text()).split('\n')){
+        const[n,v]=line.split('\t');if(!v)continue;
+        if(v[0]==='=')tzAlias[n]=v.slice(1);else tzZones.push(n);
+      }
+      const sel=$('tzSel'),groups={};
+      tzZones.forEach(n=>{const g=n.includes('/')?n.split('/')[0]:'';
+        if(!groups[g]){groups[g]=document.createElement('optgroup');groups[g].label=g||'—';sel.append(groups[g])}
+        groups[g].append(new Option(n.replace(/_/g,' '),n))});
+    }
+    tzCur=await (await fetch('/api/tz',{cache:'no-store'})).json();renderTz();
+    if(tzCur.detect==='running')setTimeout(tzInfo,1500);
+  }catch(e){}
+}
+const browserTz=()=>{try{const n=Intl.DateTimeFormat().resolvedOptions().timeZone;return tzAlias[n]||n}catch(e){return''}};
+function renderTz(){
+  const Z=tzCur;if(!Z)return;
+  if(!tzTouched){$('tzAuto').checked=Z.auto;$('tzSel').value=Z.name}
+  $('tzSel').disabled=$('tzAuto').checked;
+  const here=browserTz();
+  $('tzHere').hidden=$('tzAuto').checked||!tzZones.includes(here)||here===$('tzSel').value;
+  $('tzNote').textContent=Z.detect==='running'?T('tz.checking','The radio is checking its location…'):
+    Z.auto?(Z.detected?T('tz.detected','Detected zone: {zone}.',{zone:Z.detected}):
+      Z.error?T('tz.failed','Could not detect the zone ({err}); the radio uses the saved one.',{err:fw(Z.error)}):
+      T('tz.pending','The radio will detect the zone once it is connected to the internet.'))+' '+
+      T('tz.ipNote','The location comes from the IP address (ip-api.com), so a VPN can mislead it.'):
+    here&&here!==Z.name&&tzZones.includes(here)?T('tz.device','This device is in {zone}.',{zone:here}):'';
+}
+function tzDirty(){tzTouched=true;$('tzSaved').textContent=T('al.dirty','unsaved changes');renderTz()}
+$('tzAuto').onchange=tzDirty;$('tzSel').onchange=tzDirty;
+$('tzHere').onclick=()=>{$('tzSel').value=browserTz();tzDirty()};
+$('tzSave').onclick=async()=>{
+  const r=await (await post('/api/tz',{name:$('tzSel').value,auto:$('tzAuto').checked?1:0})).json();
+  if(r.error){alert(failMsg('err.notSaved','Not saved: {err}',r.error));return}
+  tzCur=r;tzTouched=false;renderTz();$('tzSaved').textContent=T('al.saved','saved');
+  await status();renderAlarm(false);
+  if(r.detect==='running')setTimeout(tzInfo,1500);
 };
 $('alTest').onclick=()=>{if(st.playing&&!confirm(T('al.test.q','The radio is already playing, so the alarm will only show the sunrise. Try it?')))return;post('/api/alarm/test').then(status)};
 

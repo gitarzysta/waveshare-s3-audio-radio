@@ -50,7 +50,11 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "al.how3":"Gdy stacja nie zagra w 30 s (np. nie ma internetu), radio pika.",
 "al.how4":"Każdy przycisk, zmiana na stronie albo klaśnięcie kończy narastanie głośności i świt. Key2 albo dowolny przycisk wycisza pikanie.",
 "al.how5":"Nietknięty budzik gra najwyżej godzinę (pikanie 10 minut). Gdy radio już gra, budzik nie zmienia stacji.",
-"al.how6":"Czas radio bierze z internetu (strefa polska, z czasem letnim). Po zaniku prądu budzik działa, gdy tylko radio połączy się z Wi-Fi.",
+"al.how6":"Czas radio bierze z internetu, w strefie ustawionej wyżej (z czasem letnim, jeśli w niej obowiązuje). Po zaniku prądu budzik działa, gdy tylko radio połączy się z Wi-Fi.",
+"tz.title":"Strefa czasowa","tz.auto":"Automatycznie według lokalizacji","tz.zone":"Strefa","tz.here":"Jak w tym urządzeniu",
+"tz.checking":"Radio sprawdza lokalizację…","tz.detected":"Wykryta strefa: {zone}.",
+"tz.failed":"Nie udało się wykryć strefy ({err}); radio używa zapisanej.","tz.pending":"Radio wykryje strefę po połączeniu z internetem.",
+"tz.ipNote":"Lokalizację zna z adresu IP (ip-api.com), więc przez VPN może się pomylić.","tz.device":"To urządzenie jest w strefie {zone}.",
 "days":"Nd,Pn,Wt,Śr,Cz,Pt,So","dayNames":"niedziela,poniedziałek,wtorek,środa,czwartek,piątek,sobota",
 "al.rampNone":"od razu pełna głośność","al.sunMin":"{n} min przed","al.sunNone":"bez świtu","al.dirty":"niezapisane zmiany",
 "al.last":"Ostatnio słuchana","al.noTime":"Czas nie jest jeszcze ustawiony (radio pobiera go z internetu).",
@@ -217,6 +221,7 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "no space on FFat":"brak miejsca na FFat","file larger than 3 MB":"plik większy niż 3 MB","FFat write error":"błąd zapisu na FFat",
 "file is empty or too short":"plik jest pusty albo za krótki","this is not an MP3 file":"to nie jest plik MP3","invalid address":"zły adres",
 "out of memory":"brak pamięci","upload interrupted":"wgrywanie przerwane",
+"unknown time zone":"nieznana strefa czasowa","bad response":"zła odpowiedź",
 "power-on":"włączenie zasilania","RESET button":"przycisk RESET","software restart":"restart programowy","program error (panic)":"błąd programu (panic)",
 "supply voltage drop":"spadek napięcia zasilania","wake-up":"wybudzenie","other":"inny"},
 "_fwRe":[
@@ -228,5 +233,5 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 ["^Updated from (\\S+) to (\\S+)\\.$","Zaktualizowano z $1 do $2."],["^Changed version from (\\S+) to (\\S+)\\.$","Zmieniono wersję z $1 na $2."],
 ["^last used, weak signal ","ostatnio używana, słaby sygnał "],["^last used, ","ostatnio używana, "],["^newly saved, ","nowo zapisana, "],
 [" instead of "," zamiast "],[": (\\d+) dB stronger$",": o $1 dB mocniejsza"],[" vs average "," wobec średnio "],[" vs "," wobec "],
-[" out of range\\)"," poza zasięgiem)"],["; very weak signal$","; bardzo słaby sygnał"],[", stream was dropping$",", strumień się rwał"]]
+["^unknown zone: ","nieznana strefa: "],[" out of range\\)"," poza zasięgiem)"],["; very weak signal$","; bardzo słaby sygnał"],[", stream was dropping$",", strumień się rwał"]]
 })JSON";

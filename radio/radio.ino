@@ -44,6 +44,7 @@
 #include "ota.h"
 #include "wifinet.h"
 #include "scare.h"
+#include "timezone.h"
 #include "station_numbers.h"
 #include "version.h"
 #include "web_page.h"
@@ -64,7 +65,6 @@ static const uint32_t BATTERY_POLL_MS = 10000;
 static const size_t MAX_STATIONS = 99;  // zapowiedź numeru tylko do STATION_NUMBER_COUNT
 static const char* STATIONS_FILE = "/stations.tsv";
 static const char* STATIONS_TMP_FILE = "/stations.tmp";
-static const char* TIME_ZONE = "CET-1CEST,M3.5.0,M10.5.0/3";  // Polska, z czasem letnim
 static const uint32_t DOUBLE_CLICK_MS = 350;
 static const uint32_t SLEEP_FADE_MS = 60000;      // ostatnia minuta wyłącznika: muzyka cichnie
 static const uint32_t ALARM_FALLBACK_MS = 30000;  // budzik bez muzyki po 30 s = sygnał z pliku
@@ -1470,6 +1470,12 @@ bool validDeviceName(const String& name) {
 }
 
 // Pusta nazwa = domyślna. W hotspocie bez restartu: nazwa zadziała przy łączeniu z siecią.
+void handleTimezone() {
+  String error;
+  if (!tz::set(server.arg("name"), server.arg("auto") == "1", error)) return sendError(error.c_str());
+  server.send(200, "application/json", tz::json());
+}
+
 void handleWifiName() {
   String name = server.arg("name");
   name.trim();
@@ -1641,6 +1647,13 @@ void setupRoutes() {
     server.on("/api/sleep", HTTP_POST, [] { setSleep(server.arg("min").toInt()); sendOk(); });
     server.on("/api/clap", HTTP_POST, handleClap);
     server.on("/api/history", HTTP_GET, handleHistory);
+    server.on("/api/tz", HTTP_GET, [] { server.send(200, "application/json", tz::json()); });
+    server.on("/api/tz", HTTP_POST, handleTimezone);
+    server.on("/api/tz/detect", HTTP_POST, [] {
+      tz::startDetect();
+      server.send(200, "application/json", tz::json());
+    });
+    server.on("/api/tz/zones", HTTP_GET, [] { server.send_P(200, "text/plain; charset=utf-8", tz::table()); });
     server.on("/api/ota", HTTP_GET, [] { server.send(200, "application/json", ota::statusJson()); });
     server.on("/api/ota/check", HTTP_POST, handleOtaCheck);
     server.on("/api/ota/install", HTTP_POST, handleOtaInstall);
@@ -1976,9 +1989,11 @@ void setup() {
   // Duży stos: uzgadnianie SSL dzieje się w tym zadaniu.
   xTaskCreatePinnedToCore(audioTask, "audio", 16384, nullptr, 1, nullptr, 1);
 
+  tz::begin();  // przed NTP; budzik liczy czas lokalny
+
   if (!setupOnce && connectWifi()) {
     Serial.printf("Połączono, IP: %s\n", WiFi.localIP().toString().c_str());
-    configTzTime(TIME_ZONE, "pool.ntp.org", "time.google.com");
+    configTzTime(tz::posix(), "pool.ntp.org", "time.google.com");
     mics::setClapDetection(clapEnabled, clapSensitivity);
     if (MDNS.begin(deviceName.c_str())) {
       MDNS.addService("http", "tcp", 80);
@@ -2011,6 +2026,7 @@ void loop() {
   tickSleep();
   tickScare();
   ota::tick(!apMode && WiFi.isConnected());
+  tz::tick(!apMode && WiFi.isConnected());
   bool streamBad = streamTrouble || (slowStreamMs && millis() - slowStreamMs < 60000);
   if (!apMode && !ota::busy() && !restartAtMs && wifinet::tick(playing, streamBad)) {
     // Stan „gra” zostaje zapisany, więc po restarcie z lepszą siecią radio gra dalej.
