@@ -1575,7 +1575,22 @@ void handleOtaInstall() {
   sendOk();
 }
 
+// Nagłówek Date (RFC 9110, IMF-fixdate w GMT), gdy radio zna już czas z NTP; bez czasu go nie ma,
+// bo RFC każe wtedy pominąć Date zamiast podawać zły.
+bool addDateHeader(WebServer& s, Middleware::Callback next) {
+  if (timeValid()) {
+    time_t now = time(nullptr);
+    tm gmt;
+    gmtime_r(&now, &gmt);
+    char buf[32];
+    strftime(buf, sizeof(buf), "%a, %d %b %Y %H:%M:%S GMT", &gmt);
+    s.sendHeader("Date", buf);
+  }
+  return next();
+}
+
 void setupRoutes() {
+  server.addMiddleware(addDateHeader);  // przed każdą odpowiedzią, też dla nieznanych adresów
   server.on("/favicon.svg", HTTP_GET, sendFavicon);
   server.on("/favicon.ico", HTTP_GET, sendFavicon);
   // Ta sama strona w obu trybach; w trybie konfiguracji pokazuje tylko zakładkę Wi-Fi.
