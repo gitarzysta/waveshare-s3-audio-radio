@@ -12,7 +12,7 @@ Wyniki w video/work/narration/:
     raw/<id>.wav + raw/<id>.json   surowe nagranie z modelu (24 bit) i jego pomiary
     <id>.wav                       48 kHz mono, -20 LUFS, 0,35 s ciszy na końcu — do montażu
     timings.json                   czas każdej wypowiedzi w kolejności scenariusza
-    _preview.wav, _preview.srt     cały lektor po kolei z przerwami, do odsłuchu i sprawdzenia
+    _preview.wav                   cały lektor po kolei z przerwami, do odsłuchu i sprawdzenia
 """
 import hashlib, json, sys, time, wave
 from vox import *
@@ -127,26 +127,18 @@ def prepare(script):
         print("brak nagrań:", ", ".join(missing))
         return
 
-    # Podgląd: wszystkie wypowiedzi po kolei z przerwą GAP i napisy z pola „text”.
-    frames, srt, t = [], [], 0.0
+    # Podgląd: wszystkie wypowiedzi po kolei z przerwą GAP (sam dźwięk; film nie ma napisów z tekstem lektora).
+    frames, t = [], 0.0
     silence = b"\0\0" * int(48000 * GAP)
-    for n, seg in enumerate(script, 1):
+    for seg in script:
         with wave.open(str(OUT / f"{seg['id']}.wav")) as w:
             frames.append(w.readframes(w.getnframes()))
-        d = timings[seg["id"]] - 0.35
-        srt.append(f"{n}\n{stamp(t)} --> {stamp(t + d)}\n{seg['text']}\n")
         t += timings[seg["id"]] + GAP
         frames.append(silence)
     with wave.open(str(OUT / "_preview.wav"), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000)
         w.writeframes(b"".join(frames))
-    (OUT / "_preview.srt").write_text("\n".join(srt), encoding="utf-8")
     print(f"{len(script)} wypowiedzi, sam lektor {sum(timings.values()) / 60:.1f} min, podgląd {t / 60:.1f} min: {OUT / '_preview.wav'}")
-
-
-def stamp(s):
-    ms = int(round(s * 1000))
-    return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
 
 
 if __name__ == "__main__":

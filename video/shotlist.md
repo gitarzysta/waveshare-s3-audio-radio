@@ -2,7 +2,7 @@
 
 Wygenerowane z `script.json` przez `shotlist.py`; nie edytuj ręcznie. Czas = długość wypowiedzi lektora, ujęcie powinno być co najmniej tak długie.
 
-Razem lektor: 6.0 min w 51 wypowiedziach.
+Razem lektor: 5.9 min w 50 wypowiedziach.
 
 ### `intro-hook` — 🎥 kamera — 11.7 s
 
@@ -58,11 +58,11 @@ Razem lektor: 6.0 min w 51 wypowiedziach.
 
 > Pick your network, enter the password and save. The radio restarts and joins it.
 
-### `connect-comet` — 🎥 kamera — 7.5 s
+### `connect-comet` — 🎥 kamera — 4.7 s
 
-**Pokaż:** Board after restart: blue comet circling, then the station number is spoken and music starts.
+**Pokaż:** Board after restart: blue comet circling, then music starts.
 
-> A blue comet circling the ring means it's connecting. Then it says the station number, in Polish, and starts playing.
+> A blue comet circling the ring means it's connecting. Then the music starts.
 
 ### `remembers-last` — 🎥 kamera — 6.6 s
 
@@ -90,9 +90,9 @@ Razem lektor: 6.0 min w 51 wypowiedziach.
 
 ### `key-station` — 🎥 kamera — 7.7 s
 
-**Pokaż:** Hold Key3 about one second: blue comet, number announcement, new station. Then hold Key1 to go back.
+**Pokaż:** Hold Key3 about one second: blue comet, new station. Then hold Key1 to go back.
 
-> Hold Key 1 or Key 3 for about a second to go to the previous or the next station. While the new station loads, you'll see a blue comet and hear its number.
+> Hold Key 1 or Key 3 for about a second to go to the previous or the next station. While the new station loads, a blue comet circles the ring.
 
 ### `key2-favourite` — 🎥 kamera — 7.1 s
 
@@ -243,12 +243,6 @@ Razem lektor: 6.0 min w 51 wypowiedziach.
 **Pokaż:** Add a station: paste a stream URL and a name.
 
 > You can also paste a stream address by hand. The radio plays MP3, AAC, FLAC, Opus and Vorbis, over http or https.
-
-### `tab-stations-announce` — 🖥️ ekran — 3.9 s
-
-**Pokaż:** Number announcement switch.
-
-> The spoken station numbers can be switched off here.
 
 ### `tab-alarm` — 🖥️ ekran — 8.7 s
 
