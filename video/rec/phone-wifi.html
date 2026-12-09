@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- Ogólny ekran ustawień Wi-Fi telefonu (własny rysunek, bez wyglądu konkretnego systemu). Sterowanie: join(), notify(). -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111418;color:#e8ebf0;font:16px "Segoe UI",system-ui,sans-serif;height:100vh;overflow:hidden}
+.status{height:34px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:14px;color:#cfd5de}
+h1{font-size:30px;font-weight:600;margin:26px 22px 18px}
+.toggle{display:flex;justify-content:space-between;align-items:center;margin:0 14px 18px;padding:16px 18px;border-radius:22px;background:#24476e;font-size:18px}
+.sw{width:50px;height:28px;border-radius:14px;background:#8cc4ff;position:relative}.sw:after{content:"";position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#10243a}
+.sec{color:#8a94a3;font-size:14px;margin:8px 24px}
+.list{margin:0 14px;border-radius:22px;background:#1c2026;overflow:hidden}
+.net{display:flex;align-items:center;gap:16px;padding:15px 18px;border-top:1px solid #262b33;transition:background .3s}
+.net:first-child{border-top:none}
+.net .n{flex:1}.net .n small{display:block;color:#8a94a3;font-size:13px;margin-top:2px}
+.net.tap{background:#2a3340}
+.net.ok .n small{color:#8cc4ff}
+svg{flex:none}
+.notif{position:absolute;left:12px;right:12px;top:-120px;background:#262c35;border-radius:20px;padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:top .45s cubic-bezier(.2,.8,.2,1)}
+.notif.on{top:42px}.notif b{display:block;font-size:15px}.notif span{color:#aab3c0;font-size:14px}
+.notif .ic{width:38px;height:38px;border-radius:50%;background:#2f6fde;display:grid;place-items:center}
+</style></head><body>
+<div class="status"><span>9:41</span><span>▮▮▮ ◔ 82%</span></div>
+<h1>Wi-Fi</h1>
+<div class="toggle">Use Wi-Fi <div class="sw"></div></div>
+<div class="sec">Available networks</div>
+<div class="list" id="list"></div>
+<div class="notif" id="notif"><div class="ic">
+  <svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 19.5l-9.5-11a14 14 0 0119 0z" fill="#fff"/></svg></div>
+  <div><b>Sign in to Wi-Fi network</b><span>Radio-3F2A</span></div></div>
+<script>
+const NETS = [["Home-WiFi", 4, true], ["Radio-3F2A", 4, false], ["Neighbour-5G", 2, true], ["Office-Guest", 1, true], ["Cafe-Free", 1, false]];
+const icon = (bars, lock) => {
+  let s = '<svg width="26" height="26" viewBox="0 0 24 24">';
+  const arcs = ["M12 20l-2.6-3a4 4 0 015.2 0z", "M12 20l-5-5.8a8 8 0 0110 0z", "M12 20l-7.4-8.6a12 12 0 0114.8 0z", "M12 20l-9.8-11.4a15.5 15.5 0 0119.6 0z"];
+  arcs.slice().reverse().forEach((d, i) => s += `<path d="${d}" fill="${3 - i < bars ? "#e8ebf0" : "#3a414c"}"/>`);
+  if (lock) s += '<rect x="15" y="15" width="8" height="7" rx="1.2" fill="#e8ebf0" stroke="#1c2026" stroke-width="1"/><path d="M16.6 15v-1.6a2.4 2.4 0 014.8 0V15" stroke="#e8ebf0" stroke-width="1.4" fill="none"/>';
+  return s + "</svg>";
+};
+document.getElementById("list").innerHTML = NETS.map(([n, b, l]) =>
+  `<div class="net" data-n="${n}">${icon(b, l)}<div class="n">${n}<small>${l ? "Secured" : "Open"}</small></div></div>`).join("");
+window.tap = n => document.querySelector(`[data-n="${n}"]`).classList.add("tap");
+window.join = n => {
+  const e = document.querySelector(`[data-n="${n}"]`); e.classList.remove("tap");
+  e.querySelector("small").textContent = "Connecting…";
+  setTimeout(() => { e.classList.add("ok"); e.querySelector("small").textContent = "Connected, sign in required"; document.getElementById("list").prepend(e); }, 1200);
+};
+window.notify = () => document.getElementById("notif").classList.add("on");
+window.tapNotif = () => document.getElementById("notif").style.background = "#323a46";
+</script>
+</body></html>

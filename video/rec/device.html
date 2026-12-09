@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<!-- Animowana płytka do filmu: własny rysunek (układ przycisków jak na płytce Waveshare v1.1, nadruk RESET, BOOT,
+     K3/-, K2/SET, K1/+) i 7 diod liczonych jak w radio/leds.cpp. Nagrywa ją rec/device.mjs klatka po klatce:
+     setScene(scena), potem frame(t_ms) zwraca JPEG. Bez napisów z tekstem lektora; tylko podpisy elementów. -->
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#0b0d11}canvas{display:block}</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+"use strict";
+const C = document.getElementById("c"), X = C.getContext("2d");
+const W = 1920, H = 1080, N = 7;
+const PI = Math.PI;
+
+// ---------- kolory jak w Adafruit_NeoPixel / leds.cpp ----------
+const G8 = [...Array(256)].map((_, i) => Math.round(Math.pow(i / 255, 2.6) * 255));
+function hsv(h) {  // ColorHSV(h) + gamma32, wynik [r,g,b] 0..255
+  h = ((h % 65536) + 65536) % 65536;
+  h = Math.floor((h * 1530 + 32768) / 65536);
+  let r, g, b;
+  if (h < 510) { b = 0; if (h < 255) { r = 255; g = h; } else { r = 510 - h; g = 255; } }
+  else if (h < 1020) { r = 0; if (h < 765) { g = 255; b = h - 510; } else { g = 1020 - h; b = 255; } }
+  else if (h < 1530) { g = 0; if (h < 1275) { r = h - 1020; b = 255; } else { r = 255; b = 1530 - h; } }
+  else { r = 255; g = 0; b = 0; }
+  return [G8[r], G8[g], G8[b]];
+}
+const rgb = c => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+const sc = (c, k) => { k = Math.max(0, Math.min(1, k)); return (Array.isArray(c) ? c : rgb(c)).map(v => v * k); };
+const wave = (t, p) => 0.5 - 0.5 * Math.cos(2 * PI * (t % p) / p);
+
+// Deterministyczny „szum” i muzyka (124 BPM), żeby każde nagranie wyszło tak samo.
+function rnd(n) { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }
+function music(t) {  // 0..1, uderzenia co 484 ms
+  const beat = (t % 484) / 484, kick = Math.exp(-beat * 6);
+  const bar = 0.55 + 0.25 * Math.sin(t / 1900) + 0.2 * rnd(Math.floor(t / 120));
+  return Math.max(0, Math.min(1, 0.25 + 0.6 * kick * bar + 0.1 * rnd(Math.floor(t / 30))));
+}
+function band(t, i) { return Math.max(0, Math.min(1, music(t) * (0.55 + 0.45 * Math.sin(t / (300 + 90 * i) + i * 1.3)) + 0.12 * rnd(Math.floor(t / 60) * 7 + i))); }
+
+function comet(t, c, p) {
+  const head = (t % p) / p * N;
+  return [...Array(N)].map((_, i) => { let d = head - i; if (d < 0) d += N; return d < 3 ? sc(c, 1 - d / 3) : [0, 0, 0]; });
+}
+const fill = c => [...Array(N)].map(() => c);
+
+function effect(m, t, color) {
+  switch (m) {
+    case "off": return fill([0, 0, 0]);
+    case "color": return fill(sc(color, 1));
+    case "breathe": return fill(sc(color, 0.1 + 0.9 * wave(t, 4000)));
+    case "rainbow": return [...Array(N)].map((_, i) => hsv(t * 12 + i * 65536 / N));
+    case "comet": return comet(t, color, 1200);
+    case "wave": return [...Array(N)].map((_, i) => { const s = 0.5 + 0.5 * Math.sin(2 * PI * (i / N - (t % 2500) / 2500)); return sc(color, 0.05 + 0.95 * s * s); });
+    case "vu": { const lit = music(t) * music(t) * 1.15 * N; return [...Array(N)].map((_, i) => { const k = Math.max(0, Math.min(1, lit - i)); return k > 0 ? sc(hsv(21845 - 21845 * i / (N - 1)), k) : [0, 0, 0]; }); }
+    case "spectrum": return [...Array(N)].map((_, i) => sc(hsv(52000 * i / (N - 1)), band(t, i)));
+    case "fire": return [...Array(N)].map((_, i) => { const h = 0.35 + 0.65 * rnd(Math.floor(t / 70) * 13 + i * 7) * 0.6 + 0.4 * rnd(Math.floor(t / 150) + i); return sc([255, 20 + 90 * h * h, 0], 0.25 + 0.75 * h); });
+    case "aurora": { const s = t / 1000; return [...Array(N)].map((_, i) => { const h = 34000 + 12000 * Math.sin(s * 0.35 + i * 0.9); const k = (0.5 + 0.5 * Math.sin(s * 0.6 + i * 1.7)) * (0.5 + 0.5 * Math.sin(s * 0.37 - i * 0.6)); return sc(hsv(h), 0.1 + 0.9 * k); }); }
+    case "status": return fill(sc(0x00FF20, 0.35));
+    case "status-stop": { const a = fill([0, 0, 0]); a[0] = sc(0xFF8000, 0.35); return a; }
+  }
+  return fill([0, 0, 0]);
+}
+
+// ---------- scena ----------
+// scene = {dur, ev:[{t, leds?, press?, hud?, label?, show?, ...}]}; leds: {k:'boot'|'comet'|'breathe'|'mode'|'stop'|'sunrise'|'battery'|'off'|'dark', ...}
+let S = { dur: 5000, ev: [] };
+window.setScene = s => { S = s; S.ev.sort((a, b) => a.t - b.t); };
+
+function last(key, t) { let v = null; for (const e of S.ev) if (e.t <= t && e[key] !== undefined) v = e; return v; }
+function all(key, t) { return S.ev.filter(e => e.t <= t && e[key] !== undefined); }
+
+function leds(t) {
+  const e = last("leds", t);
+  const L = e ? e.leds : { k: "mode", m: "vu" }, lt = t - (e ? e.t : 0);
+  let px;
+  switch (L.k) {
+    case "boot": {
+      if (lt < 1500) { const env = Math.sin(PI * lt / 1500); px = [...Array(N)].map((_, i) => sc(hsv(lt * 60 + i * 65536 / N), env)); }
+      else { const st = Math.floor((lt - 1500) / 120); px = st < 6 && st % 2 === 0 ? fill([[255, 0, 0], [0, 255, 0], [0, 0, 255]][st / 2]) : fill([0, 0, 0]); }
+      break;
+    }
+    case "comet": px = comet(t, L.c ?? 0x0040FF, L.p ?? 1000); break;
+    case "breathe": px = fill(sc(0x0040FF, 0.1 + 0.9 * wave(lt, 2000))); break;
+    case "battery": px = fill(sc(0xFF0000, 0.05 + 0.95 * wave(lt, 1200))); break;
+    case "sunrise": {
+      const p = Math.min(1, (L.from ?? 0) + ((L.to ?? 1) - (L.from ?? 0)) * lt / (L.dur ?? 5000));
+      const ST = [[0, 80, 0, 0], [0.35, 255, 40, 0], [0.7, 255, 120, 20], [1, 255, 190, 110]];
+      let k = 0; while (k < 2 && p > ST[k + 1][0]) k++;
+      const f = Math.max(0, Math.min(1, (p - ST[k][0]) / (ST[k + 1][0] - ST[k][0]))), k2 = 0.02 + 0.98 * p * p;
+      px = fill([1, 2, 3].map(j => (ST[k][j] + (ST[k + 1][j] - ST[k][j]) * f) * k2)); break;
+    }
+    case "mode": px = effect(L.m, t, L.c ?? 0xFF6A00); break;
+    case "stop": px = effect("status-stop", t); break;
+    default: px = fill([0, 0, 0]);
+  }
+  const ind = last("ind", t);  // wskaźnik (np. wyłącznik czasowy) ponad wszystkim
+  if (ind && t - ind.t < ind.ind.ms) px = [...Array(N)].map((_, i) => i < ind.ind.n ? sc(ind.ind.c, 0.4) : [0, 0, 0]);
+  return px;
+}
+
+// ---------- rysunek płytki ----------
+const CX = 720, CY = 560, R = 380;
+const BTN = [  // kąt od góry zgodnie z ruchem wskazówek (jak na zdjęciu płytki)
+  { id: "RESET", a: 22, lab: "RESET" }, { id: "BOOT", a: 33, lab: "BOOT" },
+  { id: "K3", a: 48, lab: "K3/-" }, { id: "K2", a: 62, lab: "K2/SET" }, { id: "K1", a: 75, lab: "K1/+" },
+];
+const ledAngle = i => 200 + i * 360 / N;  // diody od dołu w lewo, zgodnie z numeracją łańcucha
+const pol = (a, r) => [CX + r * Math.sin(a * PI / 180), CY - r * Math.cos(a * PI / 180)];
+
+function roundRect(x, y, w, h, r) { X.beginPath(); X.roundRect(x, y, w, h, r); }
+
+function drawBackground(px) {
+  const g = X.createRadialGradient(CX, CY, 100, CX, CY, 1300);
+  g.addColorStop(0, "#1a1e26"); g.addColorStop(1, "#07080b");
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // światło diod na stole wokół urządzenia
+  X.globalCompositeOperation = "lighter";
+  px.forEach((c, i) => {
+    const [x, y] = pol(ledAngle(i), R + 30), k = Math.max(...c) / 255;
+    if (k < 0.01) return;
+    const vis = c.map(v => Math.round(255 * Math.pow(v / Math.max(1, ...c), 0.6)));
+    const gg = X.createRadialGradient(x, y, 0, x, y, 300);
+    gg.addColorStop(0, `rgba(${vis},${0.5 * Math.pow(k, 0.4)})`); gg.addColorStop(1, "rgba(0,0,0,0)");
+    X.fillStyle = gg; X.fillRect(x - 300, y - 300, 600, 600);
+  });
+  X.globalCompositeOperation = "source-over";
+}
+
+function drawDevice(t, px, pressed) {
+  // obudowa (czarny cylinder widziany z góry) i przezroczysty pierścień, przez który świecą diody
+  X.fillStyle = "#121418"; X.beginPath(); X.arc(CX, CY, R + 26, 0, 2 * PI); X.fill();
+  const ring = X.createRadialGradient(CX, CY, R - 8, CX, CY, R + 24);
+  ring.addColorStop(0, "#2a2f38"); ring.addColorStop(1, "#15181d");
+  X.fillStyle = ring; X.beginPath(); X.arc(CX, CY, R + 22, 0, 2 * PI); X.fill();
+  X.globalCompositeOperation = "lighter";
+  px.forEach((c, i) => {
+    const k = Math.max(...c) / 255; if (k < 0.01) return;
+    const vis = c.map(v => Math.round(255 * Math.pow(v / Math.max(1, ...c), 0.6)));
+    const a = ledAngle(i) * PI / 180;
+    for (let s = -1; s <= 1; s += 0.08) {  // rozproszone światło w pierścieniu
+      const aa = a + s * 0.42, w = Math.exp(-s * s * 5);
+      const [x, y] = [CX + (R + 8) * Math.sin(aa), CY - (R + 8) * Math.cos(aa)];
+      const g = X.createRadialGradient(x, y, 0, x, y, 42);
+      g.addColorStop(0, `rgba(${vis},${0.8 * w * Math.pow(k, 0.4)})`); g.addColorStop(1, "rgba(0,0,0,0)");
+      X.fillStyle = g; X.fillRect(x - 42, y - 42, 84, 84);
+    }
+  });
+  X.globalCompositeOperation = "source-over";
+  // płytka
+  X.save(); X.beginPath(); X.arc(CX, CY, R - 6, 0, 2 * PI); X.clip();
+  const pcb = X.createLinearGradient(CX - R, CY - R, CX + R, CY + R);
+  pcb.addColorStop(0, "#21508c"); pcb.addColorStop(1, "#173c6c");
+  X.fillStyle = pcb; X.fillRect(CX - R, CY - R, 2 * R, 2 * R);
+  X.strokeStyle = "rgba(120,170,230,.18)"; X.lineWidth = 2;  // ścieżki
+  for (let i = 0; i < 26; i++) {
+    const y = CY - R + 30 + i * 28, x0 = CX - R + rnd(i) * 200, x1 = CX + R - rnd(i + 50) * 260;
+    X.beginPath(); X.moveTo(x0, y); X.lineTo(x0 + 60, y); X.lineTo(x0 + 90, y + 18); X.lineTo(x1, y + 18); X.stroke();
+  }
+  // elementy: procesor, ekspander, gniazda, złącze szpilkowe
+  X.fillStyle = "#2b2f36"; roundRect(CX + 70, CY + 20, 120, 120, 8); X.fill();
+  X.fillStyle = "#3a3f47"; X.font = "600 15px Segoe UI"; X.fillText("ESP32-S3", CX + 92, CY + 86);
+  X.fillStyle = "#24282e"; roundRect(CX + 110, CY - 190, 70, 110, 5); X.fill();
+  X.fillStyle = "#c9ccd2"; roundRect(CX - 330, CY - 70, 130, 150, 6); X.fill();  // gniazdo karty
+  X.fillStyle = "#e6e2d6"; roundRect(CX - 110, CY - 170, 190, 34, 4); X.fill();  // złącze ekranu
+  X.fillStyle = "#1c1f24"; for (let i = 0; i < 9; i++) { roundRect(CX - 170 + i * 34, CY + 200, 22, 70, 3); X.fill(); }
+  X.fillStyle = "#d8b465"; for (let i = 0; i < 9; i++) { X.fillRect(CX - 162 + i * 34, CY + 150, 6, 120); }
+  X.restore();
+  // matowa osłona z pleksi i śruby
+  X.fillStyle = "rgba(235,240,250,.13)"; X.beginPath(); X.arc(CX, CY, R - 6, 0, 2 * PI); X.fill();
+  for (const a of [-55, 100, 220]) {
+    const [x, y] = pol(a, R - 70);
+    X.fillStyle = "#c79b3c"; X.beginPath(); X.arc(x, y, 22, 0, 2 * PI); X.fill();
+    X.fillStyle = "#16181c"; X.beginPath(); X.arc(x, y, 15, 0, 2 * PI); X.fill();
+    X.strokeStyle = "#555b66"; X.lineWidth = 3; X.beginPath(); X.moveTo(x - 8, y); X.lineTo(x + 8, y); X.moveTo(x, y - 8); X.lineTo(x, y + 8); X.stroke();
+  }
+  // USB-C na górze, wyłącznik baterii, mikrofony
+  X.fillStyle = "#c8ccd3"; roundRect(CX - 48, CY - R - 4, 96, 40, 14); X.fill();
+  X.fillStyle = "#30343b"; roundRect(CX - 34, CY - R + 6, 68, 18, 8); X.fill();
+  { const [x, y] = pol(-38, R - 20); X.save(); X.translate(x, y); X.rotate(-38 * PI / 180); X.fillStyle = "#2a2d33"; roundRect(-36, -14, 72, 28, 4); X.fill(); X.fillStyle = "#d9dce2"; roundRect(-28, -9, 24, 18, 3); X.fill(); X.restore(); }
+  for (const a of [215, 145]) { const [x, y] = pol(a, R - 40); X.fillStyle = "#d9dce2"; roundRect(x - 14, y - 14, 28, 28, 4); X.fill(); X.fillStyle = "#555"; X.beginPath(); X.arc(x, y, 4, 0, 2 * PI); X.fill(); }
+  // przyciski na krawędzi z nadrukiem
+  for (const b of BTN) {
+    const p = pressed[b.id] || 0;
+    X.save(); X.translate(...pol(b.a, R - 8)); X.rotate(b.a * PI / 180);
+    X.fillStyle = "#f0f0f0"; roundRect(-30, -4, 60, 44, 6); X.fill();
+    X.fillStyle = p ? "#2c3340" : "#3d434d"; roundRect(-14, -26 + p * 12, 28, 26, 5); X.fill();  // popychacz wystaje poza krawędź
+    X.rotate(PI / 2);
+    X.restore();
+    const [lx, ly] = pol(b.a, R - 92);
+    X.save(); X.translate(lx, ly); X.rotate((b.a - 90) * PI / 180);
+    X.fillStyle = "rgba(255,255,255,.92)"; X.font = "700 21px Segoe UI"; X.textAlign = "center"; X.textBaseline = "middle"; X.fillText(b.lab, 0, 0);
+    X.restore();
+  }
+}
+
+// ---------- nakładki: naciśnięcia, podpisy, stan, kabel, klaskanie ----------
+let M = new DOMMatrix(), MS = 1;
+const scr = (x, y) => { const p = M.transformPoint(new DOMPoint(x, y)); return [p.x, p.y]; };
+function drawPress(t) {
+  const out = {};
+  for (const e of all("press", t)) {
+    const P = e.press, lt = t - e.t;
+    const kind = P.kind || "click", dur = P.dur ?? (kind === "hold" ? 1200 : kind === "hold3" ? 3200 : kind === "double" ? 600 : 250);
+    if (lt > dur + 900) continue;
+    for (const id of [].concat(P.key)) {
+      const b = BTN.find(x => x.id === id);
+      let down = false;
+      if (kind === "double") down = lt < 150 || (lt > 300 && lt < 450);
+      else down = lt < dur;
+      if (down) out[id] = 1;
+      const [x, y] = scr(...pol(b.a, R + 10));
+      const fade = lt > dur ? Math.max(0, 1 - (lt - dur) / 900) : 1;
+      // pulsujący pierścień
+      X.strokeStyle = `rgba(120,190,255,${0.9 * fade})`; X.lineWidth = 5;
+      X.beginPath(); X.arc(x, y, (34 + (down ? 0 : 6) + 4 * Math.sin(lt / 90)) * Math.sqrt(MS), 0, 2 * PI); X.stroke();
+      if ((kind === "hold" || kind === "hold3") && lt < dur) {  // postęp przytrzymania
+        X.strokeStyle = "rgba(255,255,255,.95)"; X.lineWidth = 7;
+        X.beginPath(); X.arc(x, y, 46 * Math.sqrt(MS), -PI / 2, -PI / 2 + 2 * PI * Math.min(1, lt / dur)); X.stroke();
+      }
+    }
+    // podpis rodzaju naciśnięcia obok przycisków
+    const b0 = BTN.find(x => x.id === [].concat(P.key)[0]);
+    const [bx, by] = P.at ? [P.at.x, P.at.y] : scr(...pol(b0.a, R + 10)).map((v, i) => v + (i ? 0 : 90 * Math.sqrt(MS)));
+    const fade = lt > dur ? Math.max(0, 1 - (lt - dur) / 900) : Math.min(1, lt / 150);
+    const text = P.text || ({ click: "press", double: "press twice", hold: "hold", hold3: "hold 3 s" })[kind];
+    pill(bx + 20, by, [].concat(P.key).map(k => BTN.find(x => x.id === k).lab).join("  &  ") + "  ·  " + text, fade, "#8cc4ff");
+  }
+  return out;
+}
+function pill(x, y, text, a = 1, color = "#ffffff") {
+  if (a <= 0) return;
+  X.save(); X.globalAlpha = a; X.font = "600 30px Segoe UI";
+  const w = X.measureText(text).width + 44;
+  X.fillStyle = "rgba(14,17,22,.86)"; roundRect(x, y - 30, w, 60, 30); X.fill();
+  X.strokeStyle = color; X.globalAlpha = a * 0.6; X.lineWidth = 2; X.stroke(); X.globalAlpha = a;
+  X.fillStyle = color; X.textBaseline = "middle"; X.fillText(text, x + 22, y + 1);
+  X.restore();
+}
+function drawLabels(t) {  // podpisy elementów płytki
+  for (const e of all("label", t)) {
+    const L = e.label, lt = t - e.t;
+    if (L.until !== undefined && t > L.until + 500) continue;
+    const a = Math.min(1, lt / 300) * (L.until !== undefined && t > L.until ? Math.max(0, 1 - (t - L.until) / 500) : 1);
+    const b = BTN.find(x => x.id === L.key);
+    const ang = b ? b.a : L.a;
+    const [x0, y0] = L.pt ? scr(L.pt.x, L.pt.y) : scr(...pol(ang, b ? R + 14 : (L.r ?? R + 14))), [x1, y1] = [L.x ?? Math.max(x0 + 120, 1150), L.y ?? y0];
+    X.save(); X.globalAlpha = a; X.strokeStyle = "rgba(200,220,255,.7)"; X.lineWidth = 2;
+    X.beginPath(); X.moveTo(x0, y0); X.lineTo(x1 - 10, y1); X.stroke();
+    X.fillStyle = "#cfe3ff"; X.beginPath(); X.arc(x0, y0, 6, 0, 2 * PI); X.fill(); X.restore();
+    pill(x1, y1, L.text, a, L.color || "#ffffff");
+  }
+}
+function drawHud(t) {  // stan radia po prawej
+  const e = last("hud", t); if (!e || !e.hud) return;
+  const h = e.hud, x = 1290, y = 650;
+  X.save();
+  X.fillStyle = "rgba(20,24,31,.92)"; roundRect(x, y, 520, 230, 22); X.fill();
+  X.strokeStyle = "rgba(255,255,255,.08)"; X.lineWidth = 2; X.stroke();
+  X.fillStyle = "#e8edf5"; X.font = "600 34px Segoe UI";
+  X.fillText(h.playing ? "▶  Playing" : "■  Stopped", x + 34, y + 62);
+  if (h.station) { X.fillStyle = "#9fb0c8"; X.font = "500 28px Segoe UI"; X.fillText("Station " + h.station, x + 300, y + 62); }
+  X.fillStyle = "#9fb0c8"; X.font = "500 26px Segoe UI"; X.fillText("Volume", x + 34, y + 122);
+  const vol = h.vol ?? 8;
+  for (let i = 0; i < 21; i++) { X.fillStyle = i < vol ? "#5aa8ff" : "rgba(255,255,255,.1)"; roundRect(x + 140 + i * 16, y + 102, 11, 28, 3); X.fill(); }
+  X.fillStyle = "#e8edf5"; X.font = "600 26px Segoe UI"; X.fillText(String(vol), x + 140 + 21 * 16 + 8, y + 124);
+  X.fillStyle = "#9fb0c8"; X.font = "500 26px Segoe UI";
+  X.fillText(h.sleep ? `Sleep timer: ${h.sleep} min` : (h.extra || ""), x + 34, y + 186);
+  X.restore();
+  // fale dźwięku
+  if (h.playing) {
+    const loud = (h.vol ?? 8) / 21;
+    for (let k = 0; k < 3; k++) {
+      const ph = ((t / 900) + k / 3) % 1;
+      X.strokeStyle = `rgba(160,200,255,${(1 - ph) * 0.35 * (0.4 + loud)})`; X.lineWidth = 4;
+      X.beginPath(); X.arc(CX, CY, R + 60 + ph * 160 * (0.6 + loud), -2.6, -0.55); X.stroke();
+    }
+  }
+}
+function drawCable(t) {
+  const e = last("cable", t); if (!e) return;
+  const p = e.cable.plug ? Math.min(1, (t - e.t) / 700) : Math.max(0, 1 - (t - e.t) / 700);
+  const yTop = -40, yEnd = CY - R - 4 - (1 - easeOut(p)) * 220;
+  X.fillStyle = "#2b2e34"; X.fillRect(CX - 14, yTop, 28, yEnd - 50 - yTop);
+  X.fillStyle = "#3a3e46"; roundRect(CX - 40, yEnd - 110, 80, 70, 12); X.fill();
+  X.fillStyle = "#c8ccd3"; roundRect(CX - 30, yEnd - 44, 60, 40, 8); X.fill();
+}
+const easeOut = x => 1 - Math.pow(1 - x, 3);
+function drawClap(t) {
+  for (const e of all("clap", t)) {
+    const lt = t - e.t; if (lt > 1200) continue;
+    const a = Math.max(0, 1 - lt / 1200), s = 1 + 0.25 * Math.sin(Math.min(PI, lt / 80));
+    X.save(); X.globalAlpha = a; X.font = `${Math.round(120 * s)}px "Segoe UI Emoji"`; X.textAlign = "center"; X.fillText("👏", 1540, 560); X.restore();
+    X.strokeStyle = `rgba(255,220,140,${a * 0.6})`; X.lineWidth = 5;
+    for (let k = 1; k <= 3; k++) { X.beginPath(); X.arc(1540, 520, 70 + k * 28 + lt / 12, PI * 0.75, PI * 1.25); X.stroke(); }
+  }
+}
+function drawCaption(t) {  // krótki podpis stanu diod (np. „Wi-Fi setup”), bez tekstu lektora
+  const e = last("tag", t); if (!e || !e.tag) return;
+  const a = Math.min(1, (t - e.t) / 300);
+  pill(1290, 570, e.tag.text, a, e.tag.color || "#ffffff");
+}
+function drawFade(t) {
+  const fi = S.fadeIn ?? 300, fo = S.fadeOut ?? 300;
+  const a = Math.max(t < fi ? 1 - t / fi : 0, t > S.dur - fo ? (t - (S.dur - fo)) / fo : 0);
+  if (a > 0) { X.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; X.fillRect(0, 0, W, H); }
+}
+
+window.frame = t => {
+  const px = leds(t);
+  X.setTransform(1, 0, 0, 1, 0, 0);
+  drawBackground(px);
+  M = new DOMMatrix(); MS = 1;
+  const zoom = last("zoom", t);  // zbliżenie: punkt (x,y) płytki trafia w środek płytki na ekranie
+  if (zoom) {
+    const z = zoom.zoom, p = Math.min(1, (t - zoom.t) / (z.ms ?? 900)), e = 0.5 - 0.5 * Math.cos(PI * p);
+    const from = z.from || { x: CX, y: CY, s: 1 }, to = z.to;
+    MS = from.s + (to.s - from.s) * e;
+    const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e;
+    M = new DOMMatrix().translate(CX, CY).scale(MS).translate(-x, -y);
+  }
+  const pressed = {};
+  for (const e of all("press", t)) {
+    const P = e.press, lt = t - e.t, kind = P.kind || "click", dur = P.dur ?? (kind === "hold" ? 1200 : kind === "hold3" ? 3200 : kind === "double" ? 600 : 250);
+    const down = kind === "double" ? (lt < 150 || (lt > 300 && lt < 450)) : lt < dur;
+    if (down) for (const id of [].concat(P.key)) pressed[id] = 1;
+  }
+  X.setTransform(M);
+  drawCable(t);
+  drawDevice(t, px, pressed);
+  X.setTransform(1, 0, 0, 1, 0, 0);
+  drawPress(t);
+  drawLabels(t);
+  drawHud(t);
+  drawCaption(t);
+  drawClap(t);
+  drawFade(t);
+  return C.toDataURL("image/jpeg", 0.9).slice(23);
+};
+window.frame(0);
+</script>

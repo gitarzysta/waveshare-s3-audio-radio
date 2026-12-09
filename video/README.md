@@ -14,6 +14,8 @@ urządzenie i jego zachowanie, przyciski, sygnały diod, panel WWW. Bez podział
 | `check_words.py` | Whisper large-v3-turbo sprawdza, czy lektor powiedział tekst ze scenariusza (różnice US/UK w pisowni można pominąć) |
 | `vox.py` | Wspólne: model, pomiary, ffmpeg |
 | `voice/` | Wybrany lektor (`narrator.wav` + tekst wzorca) |
+| `rec/` | Obraz: `panel.mjs` (panel WWW), `device.mjs` + `device.html` (animacja płytki), `phone.mjs` + `phone-wifi.html` (telefon), `cdp.mjs` (Chrome bez okna przez DevTools Protocol), `mask.mjs` (podmiana prywatnych danych) |
+| `montage.py` | Montaż: ujęcia z `work/clips` w kolejności scenariusza, pod nimi lektor → `work/radio-tutorial-en.mp4` |
 | `work/` | Wyniki (poza gitem) |
 
 ## Lektor
@@ -47,13 +49,24 @@ Nie dawaj w `id` ani na ekranie numerów części — wstawka w środku niczego 
 
 Film nie ma napisów z tekstem lektora. Na ekranie mogą być tylko podpisy elementów (np. nazwy przycisków w `board-buttons`).
 
+## Obraz i montaż
+
+Wszystkie ujęcia powstają bez kamery (Node 24, Chrome, ffmpeg w PATH); każde trwa tyle, co jego wypowiedź + 0,4 s przed i 0,15 s po:
+
+- `screen` — `node video/rec/panel.mjs [id …]`: prawdziwy panel radia (`RADIO`, domyślnie `http://radio`) w Chrome 1280×720 ×1,5, z rysowanym paskiem adresu i kursorem. Odpowiedzi `/api/*` przechodzą przez `mask.mjs`: nazwy sieci, adresy IP, MAC/BSSID i adresy z sieci domowej zamienione na przykładowe (Home-WiFi, 192.168.1.50, 02:00:5E:…). Skrypt niczego nie zapisuje w radiu (bez Save, Install, Add, Delete), ale włącza granie, zmienia stację i tryb diod — na końcu przywraca stację, głośność i diody sprzed nagrania. `outro-github` pokazuje listę wydań, bo opisy commitów na stronie głównej są po polsku.
+- `camera` — `node video/rec/device.mjs [id …]`: płytka narysowana od zera (bez zdjęć Waveshare) w `device.html`, efekty diod przeniesione z `radio/leds.cpp`, klatka po klatce 30 kl./s. Zdarzenia sceny (naciśnięcia, diody, podpisy, stan radia) są w `SCENES` w sekundach.
+- `phone` — `node video/rec/phone.mjs [id …]`: lista Wi-Fi (`phone-wifi.html`, ogólny wygląd) i strona radia w widoku 390×844 w trybie hotspotu; `/api/wifi`, `/api/scan` i każdy zapis obsługuje skrypt, więc nic nie trafia do radia.
+- `python video/montage.py` składa film (odcinki w `work/segments` są przebudowywane tylko po zmianie klipu albo lektora).
+
+Po dogrywce lektora: nagraj ponownie obraz tej wypowiedzi (`… .mjs <id>`), bo długość ujęcia idzie za wypowiedzią, i uruchom `montage.py`.
+
 ## Do nagrania
 
 Wszystko w filmie jest po angielsku: lektor, panel, telefon i to, co mówi radio.
 
-- Firmware z angielskim panelem (od commitu 5db4d46) — wgraj go przed nagrywaniem ekranu.
+- Firmware od 1.4.0 (angielski panel, K1/+ głośniej jak na nadruku).
 - Panel: pod globusem wybierz English. Wybór trzyma przeglądarka osobno dla każdego adresu, więc ustaw go pod `radio.local`, `radio`, adresem IP i w hotspocie pod `192.168.4.1` (przeglądarka po polsku sama wybierze polski).
 - Telefon do ujęć `setup-*` z systemem po angielsku (lista sieci Wi-Fi, okno logowania do hotspotu).
 - Zapowiedzi numerów stacji są po polsku, więc w filmie są wyłączone: zakładka Stations, „Number announcement” odznaczone, zanim zaczniesz nagrywać. Scenariusz o nich nie mówi.
 - Strefa czasowa (otwarty PR 3) i inne zmiany z otwartych PR nie są w scenariuszu; po ich scaleniu dopisz wypowiedzi.
-- W ujęciu `board-buttons` podpisz przyciski na ekranie (Key1, Key2, Key3, BOOT, RESET), bo lektor dalej mówi tylko nazwami.
+- W ujęciu `board-buttons` przyciski są podpisane na ekranie (K1/+, K2/SET, K3/-, BOOT, RESET), bo lektor dalej mówi tylko nazwami.
