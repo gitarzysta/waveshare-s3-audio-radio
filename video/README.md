@@ -3,6 +3,8 @@
 Odpowiedź na issue #1 („Could you create some videos or images to demonstrate this?”). Jeden film po angielsku:
 urządzenie i jego zachowanie, przyciski, sygnały diod, panel WWW. Bez podziału na części i bez numerów rozdziałów.
 
+Opublikowany na YouTube: https://youtu.be/BSvPjeqT0ow (wersja 1.4.0, 6,5 min). Znaczniki czasu w opisie filmu po dogrywce trzeba przeliczyć z `work/segments`.
+
 ## Pliki
 
 | Plik | Co to jest |

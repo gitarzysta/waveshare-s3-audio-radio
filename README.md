@@ -4,6 +4,10 @@
 
 Internet radio and other projects for the **Waveshare ESP32-S3-AUDIO-Board** (SKU 32184, sold as "AI Smart Speaker"): ESP32-S3R8, ES8311 speaker codec, ES7210 microphone array, 7 RGB LEDs, three buttons.
 
+**Video tutorial (6.5 min):** first Wi-Fi setup, what every button does, what the LED colours mean, and a tour of the web panel.
+
+<a href="https://youtu.be/BSvPjeqT0ow"><img src="https://img.youtube.com/vi/BSvPjeqT0ow/maxresdefault.jpg" alt="Video: ESP32-S3 Internet Radio: setup, buttons, LED signals and web panel" width="640"></a>
+
 > The web interface is in English, with Polish available from the language menu. Code comments and docs are in Polish. Interfejs WWW jest po angielsku, polski do wyboru z listy języków; komentarze i dokumentacja są po polsku.
 
 ## What's inside
