@@ -258,6 +258,10 @@ StreamStats streamStats;
 volatile uint32_t playStartMs = 0;    // pierwsza zdekodowana ramka bieżącej stacji
 volatile uint16_t streamLosses = 0;   // zerwania strumienia od wybrania stacji
 
+// Wyjście bez nowych próbek dłużej niż bufor DMA (16 × 256 ramek ≈ 85 ms) = słyszalna dziura.
+static const uint32_t OUTPUT_GAP_MS = 100;
+volatile uint16_t outputGaps = 0;     // dziury w wyjściu podczas zwykłego grania strumienia
+
 // Poziom na wyjściu (po regulacji głośności), liczony w audio_process_i2s z zadania audio.
 volatile uint32_t levelsWantedMs = 0;
 volatile uint32_t outUpdatedMs = 0;
@@ -479,6 +483,15 @@ void audio_process_i2s(int32_t* buff, int16_t validSamples, bool* continueI2S) {
   static double sum = 0;
   static float peak = 0;
   static int count = 0;
+  static uint32_t lastMs = 0;
+  uint32_t now = millis();
+  // Przerwa krótsza niż 2 s w zwykłym graniu strumienia; dłuższa to zatrzymanie albo zmiana stacji.
+  if (lastMs && now - lastMs > OUTPUT_GAP_MS && now - lastMs < 2000 && playing && !loading && !announcing) {
+    outputGaps++;
+    Serial.printf("Dziura w dźwięku: %lu ms, bufor %lu B\n", (unsigned long)(now - lastMs),
+                  (unsigned long)audio.inBufferFilled());
+  }
+  lastMs = now;
   mics::feedOutput(buff, validSamples);
   if (scareState == ScareState::Screaming) {
     float pk = 0;
@@ -1583,6 +1596,7 @@ void handleDiag() {
           jsonField("audioGap", audioGap.value()) + jsonField("audioLoop", audioLoopTime.value()) +
           jsonField("mainLoop", mainLoopTime.value()) + jsonField("web", webTime.value()) +
           jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) +
+          jsonField("outGaps", outputGaps) +
           jsonField("decStack", stackFree("PeriodicTask")) + jsonField("audioStack", stackFree("audio")) + "}" + crashJson() + "}";
   server.send(200, "application/json", json);
 }

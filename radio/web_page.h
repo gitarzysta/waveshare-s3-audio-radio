@@ -1084,7 +1084,8 @@ async function diag(){
     ['IP',`${W.ip} (${W.static?'stały':'DHCP'})`],['Maska',W.mask],['Brama',W.gw],['DNS',W.dns],['MAC',W.mac],['Adres',`http://${W.host}`]]);
   const ms=us=>(us/1000).toFixed(us<10000?1:0).replace('.',',')+' ms';
   tableRows('dPerf',[['Zadanie audio',`najdłuższa przerwa ${ms(Y.audioGap)}, przestoje > 40 ms: ${Y.stalls}`],
-    ['Dekodowanie',`najdłużej ${ms(Y.audioLoop)} na raz`],['Słaby strumień',`${Y.slow} razy`],
+    ['Dekodowanie',`najdłużej ${ms(Y.audioLoop)} na raz`],
+    ['Dziury w dźwięku',`${Y.outGaps} (przerwa wyjścia > 100 ms)`],['Słaby strumień',`${Y.slow} razy`],
     ['Strona i przyciski',`najdłuższy obieg ${ms(Y.mainLoop)}`],
     ['Ostatni błąd programu',d.crash?`zadanie ${d.crash.task}, PC ${d.crash.pc}, przyczyna ${d.crash.cause}`+(d.crash.corrupt?' (ślad uszkodzony)':'')+` — ślad: ${d.crash.bt} (pełny zapis: /api/coredump)`:'brak zapisu'],
     ['Zapas stosu',`dekodowanie ${Y.decStack} B, sieć ${Y.audioStack} B (najmniej od startu)`]]);
