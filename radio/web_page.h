@@ -4,7 +4,8 @@
 // i /favicon.ico (przeglądarki pytają o ten adres same z siebie).
 static const char FAVICON_SVG[] PROGMEM = R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2563eb"/><path d="M22 23 44 11" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="10" y="23" width="44" height="31" rx="7" fill="#fff"/><circle cx="24" cy="38.5" r="8" fill="#2563eb"/><circle cx="24" cy="38.5" r="3" fill="#fff"/><rect x="37" y="31" width="11" height="4" rx="2" fill="#2563eb"/><rect x="37" y="37" width="11" height="4" rx="2" fill="#2563eb"/><rect x="37" y="43" width="11" height="4" rx="2" fill="#2563eb"/></svg>)SVG";
 
-// Strona radia, ta sama w trybie normalnym i w trybie konfiguracji (hotspot). Zakładki: Radio,
+// Strona radia, ta sama w trybie normalnym i w trybie konfiguracji (hotspot). Język wybiera się z listy
+// pod globusem w nagłówku; tłumaczenia opisuje początek głównego skryptu. Zakładki: Radio,
 // Stacje, Budzik, Światło, Wi-Fi, Stan, Pomoc i Halloween (dynia); aktywna zakładka jest w adresie
 // (#radio, #stacje, #budzik, #swiatlo, #wifi, #stan, #pomoc, #halloween). Zakładki Stan i Halloween
 // pytają o poziomy mikrofonów co 150 ms, tylko gdy są otwarte. Zakładka Stan pyta o poziomy dźwięku co 150 ms i o resztę co 2 s, tylko
@@ -15,7 +16,7 @@ static const char FAVICON_SVG[] PROGMEM = R"SVG(<svg xmlns="http://www.w3.org/20
 // wskazówka skali i gałki idą za stacją i głośnością, a pierścień 7 diod wokół głośnika
 // w przybliżeniu naśladuje wybrany efekt diod na płytce.
 static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
-<html lang="pl"><head>
+<html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Radio</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -103,7 +104,7 @@ body.ap #apInfo{display:block}
 body.ap nav,body.ap .sta{display:none}
 
 /* nagłówek: radio pod nocnym niebem */
-.hero{background:linear-gradient(180deg,#070b1f 0%,#131c46 62%,#24306b 100%)}
+.hero{position:relative;background:linear-gradient(180deg,#070b1f 0%,#131c46 62%,#24306b 100%)}
 .hero svg{display:block;width:100%;max-width:560px;height:auto;margin:0 auto}
 .hero .led{transition:fill .5s;animation-delay:calc(var(--i) * var(--d,.143s) * -1)}
 .hero .tw{animation:tw 4s ease-in-out infinite}
@@ -142,9 +143,34 @@ body.ap nav,body.ap .sta{display:none}
 #hName.marq{animation:marq 8s ease-in-out infinite alternate}
 @keyframes marq{0%,20%{transform:translateX(0)}80%,100%{transform:translateX(var(--dx))}}
 @media (prefers-reduced-motion:reduce){.hero *{animation:none!important}}
-</style></head><body>
+/* wybór języka: widać globus i kod języka, a niewidoczny <select> na wierzchu otwiera listę systemową */
+#langSw{position:absolute;top:8px;right:max(8px,calc(50% - 272px));display:flex;align-items:center;gap:4px;padding:4px 7px;border-radius:8px;
+  background:rgba(0,0,0,.4);color:#e2e8f0;font-size:12px;font-weight:700;letter-spacing:.5px;cursor:pointer}
+#langSw:hover,#langSw:focus-within{background:rgba(0,0,0,.6);color:#fff}
+#langSw:focus-within{outline:2px solid #93c5fd;outline-offset:1px}
+#langSw svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+#langSel{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font:inherit;font-size:16px}
+html.i18n body{visibility:hidden}
+</style>
+<script>
+// Języki strony: kod i nazwa w tym języku (tak są na liście pod globusem). Angielski jest w stronie,
+// słownik każdego innego w firmware (radio/i18n_<kod>.h, lista w radio/i18n.h).
+const LANGS=[['en','English'],['pl','Polski']],hasLang=c=>LANGS.some(x=>x[0]===c);
+// Wybór z listy (localStorage, osobno w każdej przeglądarce), bez wyboru pierwszy język przeglądarki
+// z LANGS, inaczej angielski.
+const LANG=(()=>{let l='';try{l=localStorage.getItem('lang')||''}catch(e){}
+  if(hasLang(l))return l;
+  for(const b of navigator.languages||[navigator.language||'']){const c=b.slice(0,2).toLowerCase();if(hasLang(c))return c}
+  return'en'})();
+document.documentElement.lang=LANG;
+// Słownik pobiera się od razu, równolegle z resztą strony; do tego czasu strona jest ukryta
+// (najwyżej 3 s, potem zostaje po angielsku).
+const DICT=LANG==='en'?null:Promise.race([fetch(`/i18n/${LANG}.json`).then(r=>r.ok?r.json():{}),
+  new Promise(f=>setTimeout(()=>f({}),3000))]).catch(()=>({}));
+if(DICT)document.documentElement.classList.add('i18n');
+</script></head><body>
 <header class="hero" id="hero">
-<svg id="heroSvg" viewBox="0 0 560 172" role="img" aria-label="Rysunek radia Smart spiker">
+<svg id="heroSvg" viewBox="0 0 560 172" role="img" aria-label="Smart spiker radio drawing">
   <defs>
     <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c2531a"/><stop offset=".55" stop-color="#93360f"/><stop offset="1" stop-color="#5f2109"/></linearGradient>
     <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#a16207"/></linearGradient>
@@ -225,363 +251,391 @@ body.ap nav,body.ap .sta{display:none}
     <g class="note"><g transform="translate(226 46)"><ellipse rx="4.2" ry="3.2" transform="rotate(-20)"/><path d="M3.6-1V-17q5 2 6.5 7" fill="none" stroke="#fcd34d" stroke-width="1.6"/></g></g>
   </g>
 </svg>
+<label id="langSw" title="Language"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c-3.5 3.6-3.5 9.4 0 13M8 1.5c3.5 3.6 3.5 9.4 0 13"/></svg><span id="langCur">EN</span><svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg><select id="langSel" aria-label="Language"></select></label>
 </header>
 <nav>
-  <a href="#radio">Radio</a><a href="#stacje">Stacje</a><a href="#budzik">Budzik</a><a href="#swiatlo">Światło</a><a href="#wifi">Wi-Fi</a><a href="#stan">Stan</a><a href="#pomoc">Pomoc</a><a href="#halloween" title="Halloween">🎃</a>
+  <a href="#radio" data-i="nav.radio">Radio</a><a href="#stacje" data-i="nav.stations">Stations</a><a href="#budzik" data-i="nav.alarm">Alarm</a><a href="#swiatlo" data-i="nav.lights">Lights</a><a href="#wifi">Wi-Fi</a><a href="#stan" data-i="nav.status">Status</a><a href="#pomoc" data-i="nav.help">Help</a><a href="#halloween" title="Halloween">🎃</a>
 </nav>
 <main>
 
 <section data-tab="radio">
   <div class="card">
-    <div class="muted">Teraz</div>
+    <div class="muted" data-i="radio.now">Now</div>
     <div class="now" id="station">—</div>
     <div class="muted title" id="title"></div>
     <div class="row" style="margin-top:12px">
-      <button id="prev" title="Poprzednia stacja">⏮</button>
-      <button id="toggle" class="primary">Graj</button>
-      <button id="next" title="Następna stacja">⏭</button>
+      <button id="prev" title="Previous station" data-i-title="radio.prev">⏮</button>
+      <button id="toggle" class="primary">Play</button>
+      <button id="next" title="Next station" data-i-title="radio.next">⏭</button>
     </div>
     <div class="row" style="margin-top:12px">
-      <span class="muted">Głośność</span>
+      <span class="muted" data-i="volume">Volume</span>
       <input type="range" id="vol" min="0" max="21">
       <span id="volv" class="muted" style="width:2ch"></span>
     </div>
     <div id="favBox">
-      <div class="muted" style="margin-top:12px">Ulubione</div>
+      <div class="muted" style="margin-top:12px" data-i="radio.favs">Favourites</div>
       <div class="chips" id="favs"></div>
     </div>
-    <div class="muted" style="margin-top:12px">Wyłącz za <span id="sleepLeft"></span></div>
+    <div class="muted" style="margin-top:12px"><span data-i="radio.sleep">Sleep timer</span> <span id="sleepLeft"></span></div>
     <div class="chips" id="sleepChips"></div>
   </div>
   <div class="card">
-    <h2>Ostatnio grane</h2>
+    <h2 data-i="radio.hist">Recently played</h2>
     <ul class="hist" id="hist"></ul>
-    <button class="small" id="histMore" hidden>Pokaż wszystkie</button>
+    <button class="small" id="histMore" hidden></button>
   </div>
   <div class="card">
-    <h2>Barwa dźwięku</h2>
-    <div class="tone"><span>Bas</span><input type="range" id="toneB" min="-12" max="12"><span id="toneBv"></span></div>
-    <div class="tone"><span>Środek</span><input type="range" id="toneM" min="-12" max="12"><span id="toneMv"></span></div>
-    <div class="tone"><span>Wysokie</span><input type="range" id="toneT" min="-12" max="12"><span id="toneTv"></span></div>
+    <h2 data-i="tone.h">Tone</h2>
+    <div class="tone"><span data-i="tone.bass">Bass</span><input type="range" id="toneB" min="-12" max="12"><span id="toneBv"></span></div>
+    <div class="tone"><span data-i="tone.mid">Mid</span><input type="range" id="toneM" min="-12" max="12"><span id="toneMv"></span></div>
+    <div class="tone"><span data-i="tone.treble">Treble</span><input type="range" id="toneT" min="-12" max="12"><span id="toneTv"></span></div>
     <div class="chips" id="tonePresets"></div>
-    <p class="muted">Bas poniżej ok. 500 Hz, środek wokół 1,8 kHz, wysokie powyżej 6 kHz. Podbicie jednego pasma ścisza pozostałe o tyle samo, żeby dźwięk się nie przesterował, więc po podbiciu może być potrzebna większa głośność.</p>
+    <p class="muted" data-i="tone.info">Bass below about 500 Hz, mid around 1.8 kHz, treble above 6 kHz. Boosting one band lowers the others by the same amount so the sound does not clip, so after a boost you may need more volume.</p>
   </div>
   <div class="card">
-    <h2>Klaśnięcie</h2>
-    <label class="row"><input type="checkbox" id="clapOn"> Dwa klaśnięcia włączają i zatrzymują radio</label>
-    <div class="row" style="margin-top:8px"><span class="muted">Czułość</span><div class="chips" id="clapSens" style="margin:0"></div></div>
-    <p class="muted">Klaśnij dwa razy, w odstępie od 0,15 do 0,8 s. Muzyka z głośnika podnosi próg, więc przy głośnym graniu klaszcz bliżej radia albo głośniej.</p>
+    <h2 data-i="clap.h">Clap control</h2>
+    <label class="row"><input type="checkbox" id="clapOn"> <span data-i="clap.on">Two claps start and stop the radio</span></label>
+    <div class="row" style="margin-top:8px"><span class="muted" data-i="sensitivity">Sensitivity</span><div class="chips" id="clapSens" style="margin:0"></div></div>
+    <p class="muted" data-i="clap.info">Clap twice, 0.15 to 0.8 s apart. Music from the speaker raises the threshold, so when it plays loud, clap closer to the radio or louder.</p>
     <p class="muted" id="clapTest"></p>
   </div>
   <div class="card">
-    <h2>Stacje</h2>
+    <h2 data-i="nav.stations">Stations</h2>
     <ul id="quick"></ul>
   </div>
 </section>
 
 <section data-tab="stacje">
   <div class="card">
-    <h2>Lista stacji</h2>
-    <p class="muted">Numer stacji to jej miejsce na liście; w tej kolejności przełączają przytrzymane Key1 i Key3.</p>
+    <h2 data-i="st.list">Station list</h2>
+    <p class="muted" data-i="st.list.info">A station's number is its place on the list; holding Key1 or Key3 steps through the stations in this order.</p>
     <ul id="manage"></ul>
   </div>
   <div class="card">
-    <h2>Zapowiedź numeru</h2>
-    <label class="row"><input type="checkbox" id="announce"> Wypowiadaj numer stacji przy starcie i przy zmianie stacji</label>
-    <p class="muted">Nagrania liczebników od 1 do 40 są zapisane w radiu i działają bez internetu. Stacje od 41. (lista mieści 99) grają bez zapowiedzi.</p>
+    <h2 data-i="st.ann">Number announcement</h2>
+    <label class="row"><input type="checkbox" id="announce"> <span data-i="st.ann.on">Say the station number at start-up and when the station changes</span></label>
+    <p class="muted" data-i="st.ann.info">The numbers are spoken in Polish. Recordings of 1 to 40 are stored in the radio and work without internet; stations from no. 41 on (the list holds 99) play without an announcement.</p>
   </div>
   <div class="card">
     <form id="find">
-      <h2>Szukaj stacji</h2>
-      <input type="text" id="fName" placeholder="Nazwa, np. Trójka, BBC, Jazz" maxlength="60" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <div class="field" style="margin:0"><span>Kraj</span><select id="fCountry"></select></div>
-      <div class="field" style="margin:0"><span>Gatunek</span><select id="fTag"></select></div>
-      <button class="primary">Szukaj</button>
+      <h2 data-i="st.find">Find a station</h2>
+      <input type="text" id="fName" placeholder="Name, e.g. BBC, Jazz, Classic FM" data-i-ph="st.find.ph" maxlength="60" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="field" style="margin:0"><span data-i="st.country">Country</span><select id="fCountry"></select></div>
+      <div class="field" style="margin:0"><span data-i="st.genre">Genre</span><select id="fTag"></select></div>
+      <button class="primary" data-i="search">Search</button>
     </form>
     <p class="muted" id="fInfo"></p>
     <ul id="found"></ul>
-    <p class="muted">Katalog <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">radio-browser.info</a>, od najczęściej słuchanych. Przycisk ▶ puszcza stację w tym telefonie albo komputerze, nie w radiu; „Dodaj” dopisuje ją na koniec listy stacji radia.</p>
+    <p class="muted" data-i="st.find.info">Directory <a href="https://www.radio-browser.info/" target="_blank" rel="noopener">radio-browser.info</a>, most listened first. The ▶ button plays the station on this phone or computer, not on the radio; “Add” appends it to the end of the radio's station list.</p>
   </div>
   <div class="card">
     <form id="add">
-      <h2>Dodaj stację</h2>
-      <input type="text" name="name" placeholder="Nazwa, np. Radio Kraków" required maxlength="40">
-      <input type="url" name="url" placeholder="Adres strumienia, np. https://…/stream.mp3" required>
-      <button class="primary">Dodaj</button>
-      <p class="muted">Radio odtwarza strumienie MP3, AAC, FLAC, Opus i Vorbis po http lub https. Adresy stacji spoza wyszukiwarki znajdziesz w playlistach <code>.m3u</code> / <code>.pls</code> ze stron rozgłośni.</p>
+      <h2 data-i="st.add">Add a station</h2>
+      <input type="text" name="name" placeholder="Name, e.g. Jazz FM" data-i-ph="st.add.name" required maxlength="40">
+      <input type="url" name="url" placeholder="Stream address, e.g. https://…/stream.mp3" data-i-ph="st.add.url" required>
+      <button class="primary" data-i="add">Add</button>
+      <p class="muted" data-i="st.add.info">The radio plays MP3, AAC, FLAC, Opus and Vorbis streams over http or https. For stations not in the directory, take the address from the <code>.m3u</code> / <code>.pls</code> playlists on the broadcaster's website.</p>
     </form>
   </div>
   <div class="card">
-    <h2>Lista domyślna</h2>
-    <p class="muted">Przywraca listę stacji wbudowaną w firmware. Stacje dodane ręcznie zostaną usunięte.</p>
-    <button id="reset">Przywróć domyślne stacje</button>
+    <h2 data-i="st.def">Default list</h2>
+    <p class="muted" data-i="st.def.info">Restores the station list built into the firmware. Stations you added will be removed.</p>
+    <button id="reset" data-i="st.def.btn">Restore default stations</button>
   </div>
 </section>
 
 <section data-tab="budzik">
   <div class="card">
-    <div class="muted">Czas w radiu</div>
+    <div class="muted" data-i="al.clock">Radio time</div>
     <div class="clock" id="clock">--:--</div>
     <div class="muted" id="clockDay"></div>
   </div>
   <div class="card">
-    <h2>Budzik</h2>
-    <label class="row"><input type="checkbox" id="alOn"> Włączony</label>
-    <div class="field"><span>Godzina</span><input type="time" id="alTime" value="07:00"></div>
-    <div class="muted">Dni (żaden = tylko raz)</div>
+    <h2 data-i="nav.alarm">Alarm</h2>
+    <label class="row"><input type="checkbox" id="alOn"> <span data-i="enabled">On</span></label>
+    <div class="field"><span data-i="al.time">Time</span><input type="time" id="alTime" value="07:00"></div>
+    <div class="muted" data-i="al.days">Days (none = once only)</div>
     <div class="days" id="alDays"></div>
-    <div class="field"><span>Stacja</span><select id="alStation"></select></div>
-    <div class="field"><span>Głośność</span><div class="row"><input type="range" id="alVol" min="1" max="21"><span id="alVolv" class="muted" style="width:2ch"></span></div></div>
-    <div class="field"><span>Narastanie</span><select id="alRamp"></select></div>
-    <div class="field"><span>Świt na diodach</span><select id="alSun"></select></div>
-    <div class="row" style="margin-top:12px"><button class="primary" id="alSave">Zapisz</button><button id="alTest">Wypróbuj teraz</button><span class="muted" id="alSaved"></span></div>
+    <div class="field"><span data-i="al.station">Station</span><select id="alStation"></select></div>
+    <div class="field"><span data-i="volume">Volume</span><div class="row"><input type="range" id="alVol" min="1" max="21"><span id="alVolv" class="muted" style="width:2ch"></span></div></div>
+    <div class="field"><span data-i="al.ramp">Fade-in</span><select id="alRamp"></select></div>
+    <div class="field"><span data-i="al.sun">LED sunrise</span><select id="alSun"></select></div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="alSave" data-i="save">Save</button><button id="alTest" data-i="al.test">Try it now</button><span class="muted" id="alSaved"></span></div>
     <p id="alNext" style="margin-top:12px"></p>
   </div>
   <div class="card">
-    <h2>Jak budzi</h2>
+    <h2 data-i="al.how">How it wakes you</h2>
     <ul class="dots">
-      <li>Przed budzikiem diody powoli się rozjaśniają, od ciemnej czerwieni do ciepłej bieli, niezależnie od trybu i jasności z zakładki Światło.</li>
-      <li>O czasie radio włącza stację, a głośność rośnie od 1 do ustawionej.</li>
-      <li>Gdy stacja nie zagra w 30 s (np. nie ma internetu), radio pika.</li>
-      <li>Każdy przycisk, zmiana na stronie albo klaśnięcie kończy narastanie głośności i świt. Key2 albo dowolny przycisk wycisza pikanie.</li>
-      <li>Nietknięty budzik gra najwyżej godzinę (pikanie 10 minut). Gdy radio już gra, budzik nie zmienia stacji.</li>
-      <li>Czas radio bierze z internetu (strefa polska, z czasem letnim). Po zaniku prądu budzik działa, gdy tylko radio połączy się z Wi-Fi.</li>
+      <li data-i="al.how1">Before the alarm the LEDs slowly brighten from deep red to warm white, regardless of the mode and brightness set in the Lights tab.</li>
+      <li data-i="al.how2">At the set time the radio starts the station and the volume rises from 1 to the chosen level.</li>
+      <li data-i="al.how3">If the station does not start within 30 s (e.g. no internet), the radio beeps.</li>
+      <li data-i="al.how4">Any button, any change on this page or a clap ends the fade-in and the sunrise. Key2 or any other button silences the beeping.</li>
+      <li data-i="al.how5">An untouched alarm plays for at most an hour (beeping for 10 minutes). If the radio is already playing, the alarm does not change the station.</li>
+      <li data-i="al.how6">The radio gets the time from the internet (Central European Time, with daylight saving). After a power cut the alarm works again as soon as the radio connects to Wi-Fi.</li>
     </ul>
   </div>
 </section>
 
 <section data-tab="swiatlo">
   <div class="card">
-    <h2>Tryb</h2>
+    <h2 data-i="led.mode">Mode</h2>
     <div class="chips" id="modes"></div>
     <p class="muted" id="modeDesc"></p>
-    <div class="row" id="autoRow"><span class="muted">Zmiana co</span><input type="range" id="ledAuto" min="5" max="60"><span id="ledAutov"></span></div>
-    <label class="row"><input type="checkbox" id="ledDark"> Wygaszaj diody, gdy gra muzyka</label>
-    <p class="muted">Ładowanie stacji, Wi-Fi, bateria i stop dalej są sygnalizowane. To samo przełącza przytrzymanie Key2.</p>
-    <p class="muted">Krótkie naciśnięcie BOOT na płytce włącza następny tryb z listy (i zdejmuje wygaszanie, żeby zmianę było widać).</p>
+    <div class="row" id="autoRow"><span class="muted" data-i="led.auto">Change every</span><input type="range" id="ledAuto" min="5" max="60"><span id="ledAutov"></span></div>
+    <label class="row"><input type="checkbox" id="ledDark"> <span data-i="led.dark">Turn the LEDs off while music plays</span></label>
+    <p class="muted" data-i="led.dark.info">Station loading, Wi-Fi, battery and stop are still shown. Holding Key2 toggles the same setting.</p>
+    <p class="muted" data-i="led.boot">A short press of BOOT on the board switches to the next mode in the list (and cancels the turn-off so you can see the change).</p>
   </div>
   <div class="card">
-    <h2>Kolor i jasność</h2>
+    <h2 data-i="led.cb">Colour and brightness</h2>
     <div class="row">
-      <span class="muted">Kolor</span><input type="color" id="ledColor">
-      <span class="muted">Jasność</span><input type="range" id="ledBright" min="5" max="255">
+      <span class="muted" data-i="colour">Colour</span><input type="color" id="ledColor">
+      <span class="muted" data-i="led.bright">Brightness</span><input type="range" id="ledBright" min="5" max="255">
     </div>
-    <p class="muted">Kolor dotyczy trybów Stały kolor, Oddech, Kometa, Fala i Iskry (także w pokazie). Jasność dotyczy wszystkich trybów.</p>
+    <p class="muted" data-i="led.cb.info">The colour applies to the Solid colour, Breathe, Comet, Wave and Sparkle modes (also within the Show). Brightness applies to all modes.</p>
   </div>
   <div class="card">
-    <h2>Sygnały specjalne</h2>
+    <h2 data-i="led.sig">Special signals</h2>
     <table>
-      <tr><th>Światło</th><th>Znaczenie</th></tr>
-      <tr><td>Tęcza i błyski R-G-B</td><td>Radio właśnie dostało zasilanie.</td></tr>
-      <tr><td>Niebieska kometa</td><td>Łączenie z Wi-Fi albo ładowanie stacji (od zapowiedzi numeru do pierwszych dźwięków). Potem wraca wybrany tryb.</td></tr>
-      <tr><td>Pomarańczowa kometa</td><td>Kłopot ze strumieniem: ładowanie trwa ponad 8 s, strumień się urwał i radio łączy ponownie albo bufor się opróżnił i muzyka się przerywa.</td></tr>
-      <tr><td>Niebieski oddech</td><td>Tryb konfiguracji Wi-Fi (hotspot <code>Radio-XXXX</code>).</td></tr>
-      <tr><td>Czerwone pulsowanie</td><td>Bateria poniżej 10% (tylko gdy pomiar baterii jest podłączony).</td></tr>
+      <tr><th data-i="led.sig.light">Light</th><th data-i="led.sig.mean">Meaning</th></tr>
+      <tr><td data-i="led.sig1">Rainbow and R-G-B flashes</td><td data-i="led.sig1d">The radio has just been powered on.</td></tr>
+      <tr><td data-i="led.sig2">Blue comet</td><td data-i="led.sig2d">Connecting to Wi-Fi or loading a station (from the number announcement to the first sounds). Then the chosen mode returns.</td></tr>
+      <tr><td data-i="led.sig3">Orange comet</td><td data-i="led.sig3d">Stream trouble: loading takes over 8 s, the stream dropped and the radio is reconnecting, or the buffer ran empty and the music stutters.</td></tr>
+      <tr><td data-i="led.sig4">Blue breathing</td><td data-i="led.sig4d">Wi-Fi setup mode (hotspot <code>Radio-XXXX</code>).</td></tr>
+      <tr><td data-i="led.sig5">Red pulsing</td><td data-i="led.sig5d">Battery below 10% (only when battery measurement is wired up).</td></tr>
     </table>
-    <p class="muted">W trybie Wyłączone gasną także te sygnały, poza animacją po włączeniu zasilania.</p>
+    <p class="muted" data-i="led.sig.off">In the Off mode these signals are off too, except the power-on animation.</p>
   </div>
 </section>
 
 <section data-tab="wifi">
   <div class="card" id="apInfo">
-    <h2>Konfiguracja Wi-Fi</h2>
+    <h2 data-i="ap.h">Wi-Fi setup</h2>
     <p id="apReason"></p>
-    <button id="apCancel">Wróć bez zmian</button>
+    <button id="apCancel" data-i="ap.cancel">Go back without changes</button>
   </div>
   <div class="card sta">
-    <h2>Połączenie</h2>
+    <h2 data-i="wifi.conn">Connection</h2>
     <table id="wifiNow"></table>
     <p class="warn" id="wifiWarn" hidden></p>
   </div>
   <div class="card sta">
-    <h2>Adres IP</h2>
+    <h2 data-i="wifi.ip">IP address</h2>
     <fieldset>
-      <label class="row"><input type="radio" name="ipmode" value="dhcp"> Automatycznie (DHCP)</label>
-      <label class="row"><input type="radio" name="ipmode" value="static"> Stały adres</label>
+      <label class="row"><input type="radio" name="ipmode" value="dhcp"> <span data-i="wifi.dhcp">Automatic (DHCP)</span></label>
+      <label class="row"><input type="radio" name="ipmode" value="static"> <span data-i="wifi.static">Static address</span></label>
     </fieldset>
     <div class="grid2" id="ipFields" style="margin:8px 0">
-      <label>Adres IP<input type="text" id="ipAddr" inputmode="decimal" placeholder="192.168.1.50"></label>
-      <label>Maska<input type="text" id="ipMask" inputmode="decimal" placeholder="255.255.255.0"></label>
-      <label>Brama<input type="text" id="ipGw" inputmode="decimal" placeholder="192.168.1.1"></label>
-      <label>DNS<input type="text" id="ipDns" inputmode="decimal" placeholder="jak brama"></label>
+      <label><span data-i="wifi.ip">IP address</span><input type="text" id="ipAddr" inputmode="decimal" placeholder="192.168.1.50"></label>
+      <label><span data-i="wifi.mask">Subnet mask</span><input type="text" id="ipMask" inputmode="decimal" placeholder="255.255.255.0"></label>
+      <label><span data-i="wifi.gw">Gateway</span><input type="text" id="ipGw" inputmode="decimal" placeholder="192.168.1.1"></label>
+      <label>DNS<input type="text" id="ipDns" inputmode="decimal" placeholder="same as gateway" data-i-ph="wifi.dns.ph"></label>
     </div>
-    <button class="primary" id="ipSave">Zapisz i połącz ponownie</button>
+    <button class="primary" id="ipSave" data-i="wifi.ipSave">Save and reconnect</button>
     <p class="muted" id="ipNote"></p>
   </div>
   <div class="card">
-    <h2>Zapamiętane sieci</h2>
+    <h2 data-i="wifi.saved">Saved networks</h2>
     <ul id="saved"></ul>
-    <p class="muted">Radio pamięta do 8 sieci, ostatnio używana jest na górze. Przy starcie łączy się wprost z ostatnio używaną. Gdy ta nie odpowiada albo ma słaby sygnał, radio szuka sieci w zasięgu i wybiera tę z najlepszym sygnałem; ostatnio używana wygrywa, dopóki inna nie jest mocniejsza o 8 dB. Gdy w pracy sygnał przez dłuższy czas jest bardzo słaby, a muzyka się rwie, radio samo przechodzi na zapamiętaną sieć mocniejszą o 10 dB. Siła sygnału pochodzi z ostatniego szukania sieci.</p>
+    <p class="muted" data-i="wifi.saved.info">The radio remembers up to 8 networks, the most recently used on top. At start-up it connects straight to the last used one. If that one does not answer or has a weak signal, the radio scans for networks in range and picks the one with the best signal; the last used one wins unless another is 8 dB stronger. If the signal stays very weak for a long time while the music stutters, the radio switches by itself to a saved network that is 10 dB stronger. Signal strength comes from the last network scan.</p>
   </div>
   <div class="card">
-    <h2>Połącz z siecią</h2>
-    <div class="row"><button id="scan">Szukaj sieci</button><span class="muted" id="scanMsg"></span></div>
+    <h2 data-i="wifi.join">Connect to a network</h2>
+    <div class="row"><button id="scan" data-i="wifi.scan">Scan for networks</button><span class="muted" id="scanMsg"></span></div>
     <ul id="nets" style="margin:8px 0"></ul>
     <form id="wifiForm">
-      <input type="text" id="ssidIn" placeholder="Nazwa sieci (SSID)" maxlength="32" required autocapitalize="off" autocorrect="off" spellcheck="false">
-      <div class="pw"><input type="password" id="passIn" placeholder="Hasło" maxlength="64" autocomplete="current-password"><button type="button" id="showPw">Pokaż</button></div>
+      <input type="text" id="ssidIn" placeholder="Network name (SSID)" data-i-ph="wifi.ssid" maxlength="32" required autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="pw"><input type="password" id="passIn" placeholder="Password" data-i-ph="wifi.pass" maxlength="64" autocomplete="current-password"><button type="button" id="showPw" data-i="wifi.show">Show</button></div>
       <p class="muted" id="passHint" hidden></p>
-      <label class="row"><input type="checkbox" id="hiddenIn"> Sieć ukryta (nie ogłasza nazwy)</label>
-      <button class="primary">Zapisz i połącz</button>
-      <p class="muted">Radio uruchomi się ponownie i spróbuje najpierw tej sieci. Jeśli nie odpowie, połączy się z inną zapamiętaną. Sieć ukrytą wpisz ręcznie i zaznacz pole wyżej: radio spróbuje jej także wtedy, gdy jej nie widzi.</p>
+      <label class="row"><input type="checkbox" id="hiddenIn"> <span data-i="wifi.hidden">Hidden network (does not broadcast its name)</span></label>
+      <button class="primary" data-i="wifi.saveJoin">Save and connect</button>
+      <p class="muted" data-i="wifi.join.info">The radio will restart and try this network first. If it does not answer, it connects to another saved one. Type a hidden network in by hand and tick the box above: the radio will try it even when it cannot see it.</p>
     </form>
   </div>
   <div class="card">
-    <h2>Nazwa urządzenia</h2>
+    <h2 data-i="wifi.name">Device name</h2>
     <div class="row" style="flex-wrap:nowrap">
       <input type="text" id="nameIn" maxlength="31" placeholder="radio" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <button class="primary" id="nameSave">Zapisz</button>
+      <button class="primary" id="nameSave" data-i="save">Save</button>
     </div>
     <p class="muted" id="nameNote"></p>
   </div>
   <div class="card" id="wifiDone" hidden>
-    <h2>Zapisano</h2>
+    <h2 data-i="wifi.done">Saved</h2>
     <p id="doneMsg"></p>
   </div>
 </section>
 
 <section data-tab="stan">
   <div class="card">
-    <h2>Aktualizacje</h2>
+    <h2 data-i="ota.h">Updates</h2>
     <p id="otaCur"></p>
     <p id="otaLast" hidden></p>
-    <div class="row"><button id="otaCheck" class="primary">Sprawdź dostępne wersje</button></div>
+    <div class="row"><button id="otaCheck" class="primary" data-i="ota.check">Check for versions</button></div>
     <p class="muted" id="otaMsg"></p>
     <div class="bar buf" id="otaBar" hidden><i></i></div>
     <ul id="otaList"></ul>
-    <p class="muted">Wersje pochodzą z wydań projektu na GitHubie. Lista pokazuje tylko wersje, które same umieją się aktualizować, więc powrót do starszej nie odetnie radia od nowych wydań. Na czas sprawdzania i instalacji radio milknie. Po instalacji uruchamia się ponownie; jeśli nowa wersja nie połączy się z Wi-Fi w ciągu 30 s pracy, przy następnym starcie radio wraca do poprzedniej.</p>
+    <p class="muted" data-i="ota.info">Versions come from the project's releases on GitHub. The list only shows versions that can update themselves, so going back to an older one will not cut the radio off from new releases. The radio goes quiet while checking and installing. After installing it restarts; if the new version does not connect to Wi-Fi within 30 s of running, the radio returns to the previous one at the next start.</p>
   </div>
   <div class="card">
-    <h2>Poziomy dźwięku</h2>
-    <div class="meter"><span>Głośnik</span><div class="bar" id="lvOut"><i></i><b></b></div><span class="db" id="lvOutV">—</span></div>
-    <div class="meter"><span>Mikrofon 1</span><div class="bar" id="lvMic0"><i></i><b></b></div><span class="db" id="lvMic0V">—</span></div>
-    <div class="meter"><span>Mikrofon 2</span><div class="bar" id="lvMic1"><i></i><b></b></div><span class="db" id="lvMic1V">—</span></div>
+    <h2 data-i="lv.h">Sound levels</h2>
+    <div class="meter"><span data-i="lv.out">Speaker</span><div class="bar" id="lvOut"><i></i><b></b></div><span class="db" id="lvOutV">—</span></div>
+    <div class="meter"><span data-i="lv.mic1">Mic 1</span><div class="bar" id="lvMic0"><i></i><b></b></div><span class="db" id="lvMic0V">—</span></div>
+    <div class="meter"><span data-i="lv.mic2">Mic 2</span><div class="bar" id="lvMic1"><i></i><b></b></div><span class="db" id="lvMic1V">—</span></div>
     <div class="scale"><span></span><div><span>−60</span><span>−40</span><span>−20</span><span>0 dBFS</span></div><span></span></div>
-    <p class="muted">Pasek to średni poziom z ostatnich 100 ms, kreska to szczyt (wolno opada); liczby: średnio / szczyt. Głośnik to sygnał po regulacji głośności, czyli to, co dostaje wzmacniacz. Mikrofony mają wzmocnienie 30 dB i słyszą także sam głośnik.</p>
+    <p class="muted" data-i="lv.info">The bar is the average level over the last 100 ms, the line is the peak (falls slowly); numbers: average / peak. Speaker is the signal after the volume control, i.e. what the amplifier gets. The mics have 30 dB of gain and also hear the speaker itself.</p>
   </div>
   <div class="card">
-    <h2>Strumień</h2>
+    <h2 data-i="stream.h">Stream</h2>
     <table id="dStream"></table>
-    <div class="meter" style="margin-top:4px"><span>Bufor</span><div class="bar buf" id="dBuf"><i></i></div><span class="db" id="dBufV">—</span></div>
+    <div class="meter" style="margin-top:4px"><span data-i="stream.buf">Buffer</span><div class="bar buf" id="dBuf"><i></i></div><span class="db" id="dBufV">—</span></div>
   </div>
   <div class="card">
     <h2>Wi-Fi</h2>
     <table id="dWifi"></table>
   </div>
   <div class="card">
-    <h2>Płynność</h2>
+    <h2 data-i="perf.h">Smoothness</h2>
     <table id="dPerf"></table>
-    <p class="muted">Zadanie audio dekoduje muzykę i podaje ją do głośnika; jego zapas to ok. 85 ms dźwięku w buforze wyjścia. Przestój dłuższy niż 40 ms to możliwa przerwa w dźwięku z winy procesora. „Słaby strumień” to przerwa z winy sieci: bufor wejściowy opustoszał. Najdłuższe czasy są z ostatnich 5–10 s, liczniki od startu radia.</p>
+    <p class="muted" data-i="perf.info">The audio task decodes the music and feeds the speaker; its reserve is about 85 ms of sound in the output buffer. A stall longer than 40 ms may be a gap in the sound caused by the processor. “Weak stream” is a gap caused by the network: the input buffer ran empty. Longest times are from the last 5–10 s, counters since the radio started.</p>
   </div>
   <div class="card">
-    <h2>System</h2>
+    <h2 data-i="sys.h">System</h2>
     <table id="dSys"></table>
   </div>
 </section>
 
 <section data-tab="halloween">
   <div class="card">
-    <h2>Straszak na Halloween</h2>
-    <label class="row"><input type="checkbox" id="hwOn"> Włączony</label>
+    <h2 data-i="hw.h">Halloween scarer</h2>
+    <label class="row"><input type="checkbox" id="hwOn"> <span data-i="enabled">On</span></label>
     <p class="now" id="hwState" style="font-size:18px"></p>
-    <p class="muted">Radio przestaje grać i nasłuchuje. Gdy ktoś zacznie mówić przy masce, puszcza dźwięk z pliku, a diody świecą jak oczy w rytm krzyku. Po krzyku chwilę odpoczywa, żeby nie przestraszyło samo siebie. Włączony straszak zostaje włączony po odłączeniu zasilania.</p>
-    <div class="row"><button class="primary" id="hwTest">Wypróbuj krzyk</button><span class="muted" id="hwCount"></span></div>
+    <p class="muted" data-i="hw.info">The radio stops playing and listens. When someone starts talking near the mask, it plays the sound file and the LEDs glow like eyes to the rhythm of the scream. After a scream it rests for a while so it does not scare itself. The scarer stays on after a power cut.</p>
+    <div class="row"><button class="primary" id="hwTest" data-i="hw.test">Test the scream</button><span class="muted" id="hwCount"></span></div>
   </div>
   <div class="card">
-    <h2>Czułość</h2>
-    <div class="meter"><span>Mikrofon</span><div class="bar" id="lvHw"><i></i><b></b><u></u></div><span class="db" id="lvHwV">—</span></div>
+    <h2 data-i="sensitivity">Sensitivity</h2>
+    <div class="meter"><span data-i="hw.mic">Mic</span><div class="bar" id="lvHw"><i></i><b></b><u></u></div><span class="db" id="lvHwV">—</span></div>
     <div class="scale"><span></span><div><span>−80</span><span>−60</span><span>−40</span><span>−20</span><span>0 dBFS</span></div><span></span></div>
-    <div class="tone"><span>Próg</span><input type="range" id="hwThr" min="-80" max="-10"><span id="hwThrv"></span></div>
-    <p class="muted">Pasek to mikrofon na żywo, czerwona kreska to próg. Stań tam, gdzie będą goście, powiedz coś zwykłym głosem i ustaw próg trochę poniżej tego, co pokazuje pasek. Głos musi trwać 0,2 s, więc pojedynczy stuk nie wystarczy.</p>
+    <div class="tone"><span data-i="hw.thr">Threshold</span><input type="range" id="hwThr" min="-80" max="-10"><span id="hwThrv"></span></div>
+    <p class="muted" data-i="hw.thr.info">The bar is the live mic, the red line is the threshold. Stand where the guests will be, say something in a normal voice and set the threshold a little below what the bar shows. The voice must last 0.2 s, so a single knock is not enough.</p>
   </div>
   <div class="card">
-    <h2>Dźwięk</h2>
+    <h2 data-i="hw.sound">Sound</h2>
     <p id="hwFile"></p>
-    <form id="hwDl"><input type="url" id="hwUrl" placeholder="Adres pliku MP3, np. https://…/krzyk.mp3" required><button class="primary">Pobierz do radia</button></form>
-    <div class="row" style="margin-top:8px"><input type="file" id="hwUp" accept=".mp3,audio/mpeg" style="flex:1;min-width:0"><button id="hwUpBtn">Wgraj</button></div>
-    <p class="muted">Tylko MP3, do 3 MB. Plik zostaje w radiu, więc krzyk zaczyna się od razu i działa bez internetu. Pobieranie z adresu https zatrzymuje radio (na dwa połączenia https naraz brakuje pamięci).</p>
-    <div class="tone"><span>Głośność</span><input type="range" id="hwVol" min="1" max="21"><span id="hwVolv"></span></div>
-    <div class="field"><span>Odpoczynek po krzyku</span><select id="hwCool"></select></div>
+    <form id="hwDl"><input type="url" id="hwUrl" placeholder="MP3 file address, e.g. https://…/scream.mp3" data-i-ph="hw.url" required><button class="primary" data-i="hw.dl">Download to the radio</button></form>
+    <div class="row" style="margin-top:8px"><input type="file" id="hwUp" accept=".mp3,audio/mpeg" style="flex:1;min-width:0"><button id="hwUpBtn" data-i="hw.up">Upload</button></div>
+    <p class="muted" data-i="hw.sound.info">MP3 only, up to 3 MB. The file stays in the radio, so the scream starts instantly and works without internet. Downloading from an https address stops the radio (there is not enough memory for two https connections at once).</p>
+    <div class="tone"><span data-i="volume">Volume</span><input type="range" id="hwVol" min="1" max="21"><span id="hwVolv"></span></div>
+    <div class="field"><span data-i="hw.cool">Rest after a scream</span><select id="hwCool"></select></div>
   </div>
   <div class="card">
-    <h2>Oczy</h2>
-    <div class="row"><span class="muted">Kolor</span><input type="color" id="hwColor"><label class="row"><input type="checkbox" id="hwGlow"> Żarzą się w ciszy</label></div>
-    <label class="row" style="margin-top:8px"><input type="checkbox" id="hwRest"> Pulsują podczas odpoczynku po krzyku</label>
-    <p class="muted">Diody świecą tym jaśniej, im głośniej gra głośnik, i lekko migoczą. Jasność z zakładki Światło ich nie dotyczy. Pulsowanie po krzyku trwa tyle, ile odpoczynek; gdy ustanie, straszak znów nasłuchuje.</p>
+    <h2 data-i="hw.eyes">Eyes</h2>
+    <div class="row"><span class="muted" data-i="colour">Colour</span><input type="color" id="hwColor"><label class="row"><input type="checkbox" id="hwGlow"> <span data-i="hw.glow">Glow in silence</span></label></div>
+    <label class="row" style="margin-top:8px"><input type="checkbox" id="hwRest"> <span data-i="hw.rest">Pulse while resting after a scream</span></label>
+    <p class="muted" data-i="hw.eyes.info">The louder the speaker, the brighter the LEDs, with a slight flicker. Brightness from the Lights tab does not apply. Pulsing after a scream lasts as long as the rest; when it stops, the scarer is listening again.</p>
   </div>
 </section>
 
 <section data-tab="pomoc">
   <div class="card">
-    <h2>Przyciski na płytce</h2>
+    <h2 data-i="help.keys">Buttons on the board</h2>
     <table>
-      <tr><th>Przycisk</th><th>Krótko</th><th>Przytrzymanie</th></tr>
-      <tr><td>Key1</td><td>Ciszej</td><td>Poprzednia stacja</td></tr>
-      <tr><td>Key2</td><td>Graj / stop; dwa razy szybko: następna ulubiona stacja</td><td>Wygaś / przywróć diody na czas grania</td></tr>
-      <tr><td>Key3</td><td>Głośniej</td><td>Następna stacja</td></tr>
-      <tr><td>BOOT</td><td>Następny tryb diod (jak na liście w zakładce Światło)</td><td>3 s: tryb konfiguracji Wi-Fi (zapisane sieci zostają); w nim 3 s: powrót bez zmian</td></tr>
-      <tr><td>Key1 + Key3</td><td colspan="2">Naciśnięte razem: wyłącznik czasowy 30 → 60 → 90 min → wyłączony. Diody pokażą czas (jedna fioletowa = 15 min); jedna czerwona = wyłączony.</td></tr>
-      <tr><td>RESET</td><td colspan="2">Restart radia (ustawienia zostają)</td></tr>
+      <tr><th data-i="help.key">Button</th><th data-i="help.short">Short press</th><th data-i="help.hold">Hold</th></tr>
+      <tr><td>Key1</td><td data-i="help.k1">Volume down</td><td data-i="help.k1h">Previous station</td></tr>
+      <tr><td>Key2</td><td data-i="help.k2">Play / stop; double press: next favourite station</td><td data-i="help.k2h">Turn LEDs off / on while playing</td></tr>
+      <tr><td>Key3</td><td data-i="help.k3">Volume up</td><td data-i="help.k3h">Next station</td></tr>
+      <tr><td>BOOT</td><td data-i="help.boot">Next LED mode (in the order of the Lights tab)</td><td data-i="help.booth">3 s: Wi-Fi setup mode (saved networks are kept); 3 s again in it: back without changes</td></tr>
+      <tr><td>Key1 + Key3</td><td colspan="2" data-i="help.k13">Pressed together: sleep timer 30 → 60 → 90 min → off. The LEDs show the time (one purple = 15 min); one red = off.</td></tr>
+      <tr><td>RESET</td><td colspan="2" data-i="help.reset">Restarts the radio (settings are kept)</td></tr>
     </table>
-    <p class="muted">Gdy pika budzik, każdy przycisk tylko go wycisza.</p>
-    <p class="muted">Układ jak w słuchawkach Bluetooth: środkowy przycisk graj/stop, zewnętrzne krótko zmieniają głośność, a przytrzymane (ok. 1 s) zmieniają stację.</p>
+    <p class="muted" data-i="help.alarm">While the alarm beeps, any button only silences it.</p>
+    <p class="muted" data-i="help.layout">Same layout as Bluetooth headphones: the middle button plays/stops, the outer ones change the volume with a short press and the station when held (about 1 s).</p>
   </div>
   <div class="card">
-    <h2>Jak korzystać</h2>
+    <h2 data-i="help.use">How to use it</h2>
     <ul class="dots">
-      <li>Kliknij stację na liście, żeby jej słuchać. Radio pamięta ostatnią stację i głośność, a po włączeniu zasilania samo zaczyna grać.</li>
-      <li>Przy starcie i każdej zmianie stacji radio mówi jej numer z listy, więc przełączając przyciskami wiesz, gdzie jesteś. Zapowiedź wyłączysz w zakładce Stacje.</li>
-      <li>Strona działa na każdym urządzeniu w tej samej sieci pod adresem <code id="helpHost">http://radio.local</code>. Jeśli adres się nie otwiera, użyj numeru IP z zakładki Stan albo rozłącz VPN.</li>
-      <li>Nowe stacje znajdziesz wyszukiwarką w zakładce Stacje (katalog radio-browser.info, po nazwie, kraju i gatunku).</li>
-      <li>Gwiazdką w zakładce Stacje oznaczysz ulubione. Mają przyciski w zakładce Radio, a na płytce przełącza je podwójne kliknięcie Key2.</li>
-      <li>Wyłącznik czasowy ustawisz w zakładce Radio albo przyciskami Key1 + Key3. W ostatniej minucie muzyka powoli cichnie.</li>
-      <li>Gdy strumień się urwie, radio po kilku sekundach samo połączy się ponownie.</li>
-      <li>Zakładka z dynią to straszak na Halloween: po usłyszeniu głosu radio krzyczy z wgranego pliku, a diody świecą jak oczy.</li>
-      <li>Zmiany zrobione przyciskami pojawiają się na stronie po kilku sekundach.</li>
+      <li data-i="help.use1">Click a station in the list to listen to it. The radio remembers the last station and volume, and starts playing by itself when powered on.</li>
+      <li data-i="help.use2">At start-up and on every station change the radio says the station's number (in Polish), so you know where you are when switching with the buttons. You can turn this off in the Stations tab.</li>
+      <li data-i="help.use3">This page works on any device in the same network at <code class="helpHost">http://radio.local</code>. If that address does not open, use the IP number from the Status tab or disconnect your VPN.</li>
+      <li data-i="help.use4">Find new stations with the search in the Stations tab (radio-browser.info directory, by name, country and genre).</li>
+      <li data-i="help.use5">Mark favourites with the star in the Stations tab. They get buttons in the Radio tab, and a double press of Key2 steps through them on the board.</li>
+      <li data-i="help.use6">Set the sleep timer in the Radio tab or with Key1 + Key3. In the last minute the music slowly fades out.</li>
+      <li data-i="help.use7">When a stream drops, the radio reconnects by itself after a few seconds.</li>
+      <li data-i="help.use8">The pumpkin tab is a Halloween scarer: when it hears a voice, the radio screams from an uploaded file and the LEDs glow like eyes.</li>
+      <li data-i="help.use9">Changes made with the buttons show up on this page after a few seconds.</li>
     </ul>
   </div>
   <div class="card">
-    <h2>Zmiana sieci Wi-Fi</h2>
-    <p>Najprościej w zakładce Wi-Fi. Gdy radio nie ma dostępu do żadnej zapamiętanej sieci (np. w nowym miejscu), samo wystawia hotspot. Można go też włączyć ręcznie:</p>
+    <h2 data-i="help.wifi">Changing the Wi-Fi network</h2>
+    <p data-i="help.wifi.info">The easiest way is the Wi-Fi tab. When the radio cannot reach any saved network (e.g. in a new place), it opens a hotspot by itself. You can also start it by hand:</p>
     <ol>
-      <li>Przytrzymaj BOOT przez 3 sekundy — radio uruchomi się ponownie w trybie konfiguracji (niebieski oddech diod).</li>
-      <li>Połącz telefon z siecią <code>Radio-XXXX</code> (bez hasła).</li>
-      <li>Strona konfiguracji otworzy się sama, a jeśli nie, wejdź na <code>http://192.168.4.1</code>.</li>
-      <li>Wybierz sieć, wpisz hasło i zapisz. Zapisane sieci, lista stacji i ustawienia zostają.</li>
+      <li data-i="help.wifi1">Hold BOOT for 3 seconds — the radio restarts in setup mode (blue breathing LEDs).</li>
+      <li data-i="help.wifi2">Connect your phone to the <code>Radio-XXXX</code> network (no password).</li>
+      <li data-i="help.wifi3">The setup page opens by itself; if it does not, go to <code>http://192.168.4.1</code>.</li>
+      <li data-i="help.wifi4">Pick a network, enter the password and save. Saved networks, the station list and settings are kept.</li>
     </ol>
-    <p class="muted">Gdy przez 5 minut nikt nie jest połączony z hotspotem, radio samo wraca do zapamiętanych sieci.</p>
+    <p class="muted" data-i="help.wifi.back">If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.</p>
   </div>
 </section>
 
 </main>
 <script>
+// Tłumaczenia: teksty w HTML i skrypcie są po angielsku; inny język to słownik /i18n/<kod>.json
+// z firmware'u (radio/i18n_<kod>.h), wczytywany w <head> (DICT). W HTML element z tekstem ma
+// data-i="klucz" (treść, wolno w niej HTML), data-i-ph (placeholder) albo data-i-title; w skrypcie
+// T(klucz, angielski tekst z {zmienną}, {zmienna}), a komunikat o błędzie failMsg(klucz, tekst, błąd). Komunikaty z firmware'u (błędy API, powód
+// wyboru sieci, wynik aktualizacji, przyczyna restartu) są po angielsku; tłumaczy je fw() według
+// _fw (dokładne napisy) i _fwRe (wzorce) ze słownika. Sprawdzanie słowników: tools/i18n.py.
+let D={};  // słownik wybranego języka; pusty = angielski
+const T=(k,en,v)=>{const s=typeof D[k]==='string'?D[k]:en;return v?s.replace(/\{(\w+)\}/g,(m,n)=>n in v?v[n]:m):s};
+const fw=s=>{if(!s)return s;const X=D._fw||{};if(typeof X[s]==='string')return X[s];
+  (D._fwRe||[]).forEach(([p,r])=>{try{s=s.replace(new RegExp(p),r)}catch(e){}});return s};
+
+(async()=>{
+if(DICT){D=await DICT;
+  document.querySelectorAll('[data-i]').forEach(e=>{const s=D[e.dataset.i];if(typeof s==='string')e.innerHTML=s});
+  document.querySelectorAll('[data-i-ph]').forEach(e=>{const s=D[e.dataset.iPh];if(typeof s==='string')e.placeholder=s});
+  document.querySelectorAll('[data-i-title]').forEach(e=>{const s=D[e.dataset.iTitle];if(typeof s==='string')e.title=s});
+}
+document.documentElement.classList.remove('i18n');
+{const s=document.getElementById('langSel');
+  LANGS.forEach(([c,n])=>{const o=new Option(n,c,false,c===LANG);o.lang=c;s.add(o)});
+  document.getElementById('langCur').textContent=LANG.toUpperCase();
+  document.getElementById('langSw').title=T('language','Language');s.setAttribute('aria-label',T('language','Language'));
+  s.onchange=()=>{try{localStorage.setItem('lang',s.value)}catch(e){}location.reload()}}
+const LOCALE=T('_locale','en-GB');
+const num=v=>String(v).replace('.',T('_dec','.'));
+const Q=s=>T('_q','“{s}”',{s});
+
 const $=id=>document.getElementById(id);
 let st={},stations=[],apMode=false,wifi={saved:[]},openNets=new Set(),histSeq=-1,histAll=false,histList=[],alarmLoaded=false;
-const DAYS=['Nd','Pn','Wt','Śr','Cz','Pt','So'],DAY_ORDER=[1,2,3,4,5,6,0];
-const DAY_NAMES=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const DAYS=T('days','Su,Mo,Tu,We,Th,Fr,Sa').split(','),DAY_ORDER=[1,2,3,4,5,6,0];
+const DAY_NAMES=T('dayNames','Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday').split(',');
 const post=(u,d)=>fetch(u,{method:'POST',body:new URLSearchParams(d||{})});
 const MODES=[
-  ['off','Wyłączone','Wszystkie diody zgaszone.'],
-  ['status','Status','Przygaszona zieleń, gdy radio gra; jedna bursztynowa dioda, gdy stoi.'],
-  ['color','Stały kolor','Cały pierścień świeci wybranym kolorem.'],
-  ['breathe','Oddech','Wybrany kolor powoli rozjaśnia się i przygasa.'],
-  ['rainbow','Tęcza','Kolory tęczy krążą po pierścieniu.'],
-  ['comet','Kometa','Świetlny punkt z ogonem krąży w wybranym kolorze.'],
-  ['vu','Wizualizer','Diody zapalają się w rytm muzyki, od zielonej do czerwonej.'],
-  ['pulse','Puls','Cały pierścień błyska na każde uderzenie, za każdym razem innym kolorem.'],
-  ['disco','Disco','Na każde uderzenie diody losują nowe kolory; jasność idzie za głośnością.'],
-  ['rcomet','Tęczowa kometa','Kometa z długim ogonem, która płynnie zmienia kolor.'],
-  ['wave','Fala','Fala światła w wybranym kolorze krąży po pierścieniu.'],
-  ['sparkle','Iskry','Losowe diody rozbłyskują wybranym kolorem na przygaszonym tle.'],
-  ['fire','Ogień','Migoczące płomienie, od czerwieni do żółci.'],
-  ['police','Policja','Naprzemienne podwójne błyski: czerwone z jednej strony, niebieskie z drugiej.'],
-  ['colororgan','Kolorofon','Jak dawny kolorofon: czerwone diody grają bas, zielone średnie tony, niebieskie wysokie.'],
-  ['spectrum','Widmo','Analizator widma: każda dioda to inne pasmo, od basu (czerwona) do wysokich (fioletowa).'],
-  ['confetti','Konfetti','Losowe diody rozbłyskują losowymi kolorami i powoli gasną.'],
-  ['aurora','Zorza','Płynące zielenie, błękity i fiolety jak zorza polarna.'],
-  ['bounce','Piłka','Świetlna kula odbija się tam i z powrotem, zmieniając kolor.'],
-  ['twins','Dwie komety','Dwie komety w dopełniających się kolorach krążą w przeciwne strony.'],
-  ['auto','Pokaz','Efekty zmieniają się same, kolejno, z płynnym przejściem.']];
+  ['off',T('mode.off','Off'),T('mode.off.d','All LEDs off.')],
+  ['status',T('mode.status','Status'),T('mode.status.d','Dim green while the radio plays; one amber LED when it is stopped.')],
+  ['color',T('mode.color','Solid colour'),T('mode.color.d','The whole ring glows in the chosen colour.')],
+  ['breathe',T('mode.breathe','Breathe'),T('mode.breathe.d','The chosen colour slowly brightens and dims.')],
+  ['rainbow',T('mode.rainbow','Rainbow'),T('mode.rainbow.d','Rainbow colours circle the ring.')],
+  ['comet',T('mode.comet','Comet'),T('mode.comet.d','A dot of light with a tail circles in the chosen colour.')],
+  ['vu',T('mode.vu','Visualizer'),T('mode.vu.d','LEDs light up to the music, from green to red.')],
+  ['pulse',T('mode.pulse','Pulse'),T('mode.pulse.d','The whole ring flashes on every beat, in a different colour each time.')],
+  ['disco',T('mode.disco','Disco'),T('mode.disco.d','On every beat the LEDs pick new random colours; brightness follows the loudness.')],
+  ['rcomet',T('mode.rcomet','Rainbow comet'),T('mode.rcomet.d','A comet with a long tail that smoothly changes colour.')],
+  ['wave',T('mode.wave','Wave'),T('mode.wave.d','A wave of light in the chosen colour circles the ring.')],
+  ['sparkle',T('mode.sparkle','Sparkle'),T('mode.sparkle.d','Random LEDs flash in the chosen colour over a dim background.')],
+  ['fire',T('mode.fire','Fire'),T('mode.fire.d','Flickering flames, from red to yellow.')],
+  ['police',T('mode.police','Police'),T('mode.police.d','Alternating double flashes: red on one side, blue on the other.')],
+  ['colororgan',T('mode.colororgan','Colour organ'),T('mode.colororgan.d','Like an old colour organ: red LEDs play the bass, green the mids, blue the highs.')],
+  ['spectrum',T('mode.spectrum','Spectrum'),T('mode.spectrum.d','Spectrum analyser: each LED is a different band, from bass (red) to treble (violet).')],
+  ['confetti',T('mode.confetti','Confetti'),T('mode.confetti.d','Random LEDs flash in random colours and slowly fade.')],
+  ['aurora',T('mode.aurora','Aurora'),T('mode.aurora.d','Flowing greens, blues and violets like the northern lights.')],
+  ['bounce',T('mode.bounce','Ball'),T('mode.bounce.d','A ball of light bounces back and forth, changing colour.')],
+  ['twins',T('mode.twins','Twin comets'),T('mode.twins.d','Two comets in complementary colours circle in opposite directions.')],
+  ['auto',T('mode.auto','Show'),T('mode.auto.d','The effects change by themselves, one after another, with a smooth transition.')]];
 
 // Pierścień na rysunku: [kolory 7 diod, animacja]; „hue” kręci barwami całego pierścienia.
 const DIM='#3a2f28',hue=h=>`hsl(${h},100%,55%)`,fill7=c=>Array(7).fill(c);
@@ -613,11 +667,11 @@ function ringLook(){
     if(H.state==='scream')return[fill7(H.color),'pulse'];
     if(H.state==='cool'&&H.rest)return[fill7(H.color),'breathe'];
     return[fill7(H.glow?H.color+'40':DIM),''];}
-  const L=st.led;if(!L||L.mode==='off')return[fill7(DIM),''];
+  const E=st.led;if(!E||E.mode==='off')return[fill7(DIM),''];
   if(st.trouble)return[fill7('#ff5000'),'spin'];
   if(st.playing&&st.loading)return[fill7('#0040ff'),'spin'];
-  if(st.playing&&L.dark)return[fill7(DIM),''];
-  return(LOOKS[L.mode==='auto'?L.now:L.mode]||LOOKS.color)(L.color);
+  if(st.playing&&E.dark)return[fill7(DIM),''];
+  return(LOOKS[E.mode==='auto'?E.now:E.mode]||LOOKS.color)(E.color);
 }
 
 let heroName='';
@@ -633,8 +687,9 @@ function renderHero(){
   $('hero').classList.toggle('playing',!apMode&&!!st.playing&&!st.loading);
   $('hero').classList.toggle('air',apMode||!!st.playing);
   $('hNum').textContent=!apMode&&cur?String(st.station+1).padStart(2,'0'):'--';
-  setHeroName(apMode?'USTAW WI-FI':cur?cur.name+(st.playing&&!st.loading&&st.title?' · '+st.title:''):'RADIO');
-  $('hState').textContent=apMode?(wifi.hotspot||'HOTSPOT').toUpperCase():!st.playing?'■ STOP':st.trouble?'… SŁABY STRUMIEŃ':st.loading?'ŁĄCZENIE…':`▶ GRA · VOL ${st.volume}`;
+  setHeroName(apMode?T('hero.setup','SET UP WI-FI'):cur?cur.name+(st.playing&&!st.loading&&st.title?' · '+st.title:''):'RADIO');
+  $('hState').textContent=apMode?(wifi.hotspot||'HOTSPOT').toUpperCase():!st.playing?'■ STOP':st.trouble?T('hero.weak','… WEAK STREAM'):
+    st.loading?T('hero.conn','CONNECTING…'):T('hero.play','▶ PLAYING · VOL {v}',{v:st.volume});
   $('needle').setAttribute('x',255+frac*134);
   $('knobSt').setAttribute('transform',`rotate(${-135+270*frac} 266 135)`);
   $('knobVol').setAttribute('transform',`rotate(${-135+270*(apMode?0:(st.volume||0)/21)} 380 135)`);
@@ -655,7 +710,7 @@ function showTab(){
   if(id==='budzik')renderAlarm(true);
   if(id==='stan')diag();
 }
-window.onhashchange=showTab;showTab();
+window.onhashchange=showTab;
 
 // Na wąskim ekranie rysunek bez księżyca i części gwiazd, żeby radio było większe.
 const narrow=matchMedia('(max-width:480px)');
@@ -666,6 +721,7 @@ async function load(){stations=await (await fetch('/api/stations')).json();rende
 async function status(){try{st=await (await fetch('/api/status')).json();render()}catch(e){}}
 const play=i=>post('/api/play',{i}).then(status);
 const signal=r=>r>-55?4:r>-67?3:r>-75?2:1;
+const SIGNAL=['',...T('signal','weak,fair,good,very good').split(',').map(s=>` (${s})`)];
 const bars=r=>'<svg class="bars" viewBox="0 0 16 14" width="16" height="14">'+[0,1,2,3].map(i=>`<rect x="${i*4}" y="${9-i*3}" width="3" height="${5+i*3}" rx="1" opacity="${i<signal(r)?1:.25}"/>`).join('')+'</svg>';
 const LOCK='<svg class="lock" viewBox="0 0 12 14" width="11" height="13"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/></svg>';
 function tableRows(t,rows){$(t).innerHTML='';rows.forEach(([k,v,html])=>{const tr=document.createElement('tr');const a=document.createElement('td');a.textContent=k;const b=document.createElement('td');b.textContent=v;if(html)b.insertAdjacentHTML('afterbegin',html+' ');tr.append(a,b);$(t).append(tr)})}
@@ -673,9 +729,9 @@ function tableRows(t,rows){$(t).innerHTML='';rows.forEach(([k,v,html])=>{const t
 function render(){
   const cur=stations[st.station];
   $('station').textContent=cur?`${st.station+1}. ${cur.name}`:'—';
-  $('title').textContent=!st.playing?'Zatrzymane':st.loading?'Łączenie…':(st.title||'');
+  $('title').textContent=!st.playing?T('radio.stopped','Stopped'):st.loading?T('radio.conn','Connecting…'):(st.title||'');
   $('announce').checked=!!st.announce;
-  $('toggle').textContent=st.playing?'Stop':'Graj';
+  $('toggle').textContent=st.playing?T('radio.stop','Stop'):T('radio.play','Play');
   if(document.activeElement!==$('vol')){$('vol').value=st.volume;$('volv').textContent=st.volume}
 
   const q=$('quick');q.innerHTML='';
@@ -688,27 +744,27 @@ function render(){
 
     const li2=document.createElement('li');
     const star=document.createElement('button');star.className='star'+(s.fav?' on':'');star.textContent=s.fav?'★':'☆';
-    star.title=s.fav?'Usuń z ulubionych':'Dodaj do ulubionych';
+    star.title=s.fav?T('st.unfav','Remove from favourites'):T('st.fav','Add to favourites');
     star.onclick=()=>post('/api/stations/fav',{i,on:s.fav?0:1}).then(load);
     const u=document.createElement('div');u.className='url';u.textContent=`${i+1}. ${s.name}`;
     const sm=document.createElement('small');sm.textContent=s.url;u.append(sm);
-    const d=document.createElement('button');d.className='del';d.textContent='✕';d.title='Usuń';
-    d.onclick=()=>{if(confirm('Usunąć '+s.name+'?'))post('/api/stations/delete',{i}).then(load).then(status)};
+    const d=document.createElement('button');d.className='del';d.textContent='✕';d.title=T('st.del','Delete');
+    d.onclick=()=>{if(confirm(T('st.del.q','Delete {name}?',{name:s.name})))post('/api/stations/delete',{i}).then(load).then(status)};
     li2.append(star,u,d);m.append(li2);
 
     if(s.fav){const b=document.createElement('button');b.textContent=s.name;b.classList.toggle('on',!!st.playing&&i===st.station);b.onclick=()=>play(i);fv.append(b)}
   });
-  if(!fv.children.length)fv.innerHTML='<span class="muted">Oznacz stacje gwiazdką w zakładce Stacje.</span>';
+  if(!fv.children.length){const e=document.createElement('span');e.className='muted';e.textContent=T('radio.noFavs','Mark stations with a star in the Stations tab.');fv.append(e)}
 
-  $('sleepLeft').textContent=st.sleep?`(zostało ${Math.ceil(st.sleep/60)} min)`:'';
+  $('sleepLeft').textContent=st.sleep?T('radio.sleepLeft','({min} min left)',{min:Math.ceil(st.sleep/60)}):'';
   document.querySelectorAll('#sleepChips button').forEach(b=>b.classList.toggle('on',+b.dataset.min===0?!st.sleep:false));
   if(st.tone)['toneB','toneM','toneT'].forEach((id,k)=>{if(document.activeElement!==$(id)){$(id).value=st.tone[k];$(id+'v').textContent=db(st.tone[k])}});
   document.querySelectorAll('#tonePresets button').forEach(b=>b.classList.toggle('on',st.tone&&b.dataset.v===st.tone.join(',')));
   if(st.clap){
     $('clapOn').checked=st.clap.on;
     document.querySelectorAll('#clapSens button').forEach(b=>b.classList.toggle('on',+b.dataset.s===st.clap.sens));
-    $('clapTest').textContent=!st.clap.on?'':(st.clap.need>-3?'Przy tej głośności muzyka z głośnika zagłusza klaśnięcia. Ścisz radio albo zatrzymaj je przyciskiem. ':'')+
-      (st.clap.count?`Słyszane klaśnięcia: ${st.clap.count}, ostatnie ${st.clap.db} dBFS.`:'Klaśnij raz, żeby sprawdzić, czy radio słyszy.');
+    $('clapTest').textContent=!st.clap.on?'':(st.clap.need>-3?T('clap.loud','At this volume the music from the speaker drowns out claps. Turn the radio down or stop it with a button.')+' ':'')+
+      (st.clap.count?T('clap.heard','Claps heard: {n}, last one {db} dBFS.',{n:st.clap.count,db:st.clap.db}):T('clap.try','Clap once to check that the radio hears you.'));
   }
   if(st.hist!==undefined&&st.hist!==histSeq){histSeq=st.hist;loadHistory()}
   renderAlarm(false);
@@ -718,7 +774,7 @@ function render(){
     const md=MODES.find(x=>x[0]===st.led.mode);
     document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===st.led.mode));
     const now=MODES.find(x=>x[0]===st.led.now);
-    $('modeDesc').textContent=(md?md[2]:'')+(st.led.mode==='auto'&&now?` Teraz: ${now[1]}.`:'');
+    $('modeDesc').textContent=(md?md[2]:'')+(st.led.mode==='auto'&&now?' '+T('led.now','Now: {mode}.',{mode:now[1]}):'');
     $('autoRow').style.display=st.led.mode==='auto'?'':'none';
     if(document.activeElement!==$('ledAuto')){$('ledAuto').value=st.led.auto;$('ledAutov').textContent=st.led.auto+' s'}
     if(document.activeElement!==$('ledColor'))$('ledColor').value=st.led.color;
@@ -726,9 +782,10 @@ function render(){
     $('ledDark').checked=!!st.led.dark;
   }
 
-  const rssi=st.rssi!==undefined?`${st.rssi} dBm`+['',' (słaby)',' (średni)',' (dobry)',' (bardzo dobry)'][signal(st.rssi)]:'—';
-  tableRows('wifiNow',[['Sieć',st.ssid||'—'],['Sygnał',rssi,st.rssi!==undefined?bars(st.rssi):''],...(wifi.choice?[['Dlaczego ta',wifi.choice]]:[]),
-    ['IP',st.ip||'—'],['Adres',st.host?`http://${st.host}`:'—']]);
+  const rssi=st.rssi!==undefined?`${st.rssi} dBm`+SIGNAL[signal(st.rssi)]:'—';
+  tableRows('wifiNow',[[T('wifi.net','Network'),st.ssid||'—'],[T('wifi.signal','Signal'),rssi,st.rssi!==undefined?bars(st.rssi):''],
+    ...(wifi.choice?[[T('wifi.why','Why this one'),fw(wifi.choice)]]:[]),
+    ['IP',st.ip||'—'],[T('address','Address'),st.host?`http://${st.host}`:'—']]);
   renderHero();
 }
 
@@ -739,19 +796,19 @@ const db=v=>(v>0?'+':v<0?'−':'')+Math.abs(v)+' dB';
 async function loadHistory(){try{histList=await (await fetch('/api/history',{cache:'no-store'})).json();renderHistory()}catch(e){}}
 function renderHistory(){
   const ul=$('hist');ul.innerHTML='';
-  if(!histList.length)ul.innerHTML='<li class="muted">Tytuły pojawią się tu, gdy stacja je poda. Część stacji ich nie wysyła.</li>';
+  if(!histList.length){const e=document.createElement('li');e.className='muted';e.textContent=T('radio.noHist','Titles appear here when the station sends them. Some stations do not.');ul.append(e)}
   (histAll?histList:histList.slice(0,5)).forEach(h=>{
     const li=document.createElement('li');
     const t=document.createElement('div');t.className='t';
     const b=document.createElement('b');b.textContent=h.title;
-    const a=document.createElement('a');a.textContent='Szukaj';a.target='_blank';a.rel='noopener';
+    const a=document.createElement('a');a.textContent=T('search','Search');a.target='_blank';a.rel='noopener';
     a.href='https://www.youtube.com/results?search_query='+encodeURIComponent(h.title);
     t.append(b,a);
     const sm=document.createElement('small');sm.textContent=(h.at?h.at+' · ':'')+h.station;
     li.append(t,sm);ul.append(li);
   });
   $('histMore').hidden=histList.length<=5;
-  $('histMore').textContent=histAll?'Pokaż mniej':`Pokaż wszystkie (${histList.length})`;
+  $('histMore').textContent=histAll?T('radio.less','Show less'):T('radio.all','Show all ({n})',{n:histList.length});
 }
 $('histMore').onclick=()=>{histAll=!histAll;renderHistory()};
 
@@ -762,9 +819,9 @@ const durText=s=>{const h=Math.floor(s/3600),m=Math.ceil(s%3600/60);return h?`${
 let alDaysSel=0;
 DAY_ORDER.forEach(d=>{const b=document.createElement('button');b.dataset.d=d;b.textContent=DAYS[d];
   b.onclick=()=>{alDaysSel^=1<<d;b.classList.toggle('on',!!(alDaysSel&1<<d));alarmDirty()};$('alDays').append(b)});
-[0,1,2,5,10,15,20,30].forEach(v=>$('alRamp').add(new Option(v?`${v} min`:'od razu pełna głośność',v)));
-[0,5,10,15,20,30].forEach(v=>$('alSun').add(new Option(v?`${v} min przed`:'bez świtu',v)));
-function alarmDirty(){$('alSaved').textContent='niezapisane zmiany'}
+[0,1,2,5,10,15,20,30].forEach(v=>$('alRamp').add(new Option(v?`${v} min`:T('al.rampNone','full volume at once'),v)));
+[0,5,10,15,20,30].forEach(v=>$('alSun').add(new Option(v?T('al.sunMin','{n} min before',{n:v}):T('al.sunNone','no sunrise'),v)));
+function alarmDirty(){$('alSaved').textContent=T('al.dirty','unsaved changes')}
 ['alOn','alTime','alStation','alRamp','alSun'].forEach(id=>$(id).addEventListener('change',alarmDirty));
 $('alVol').oninput=e=>{$('alVolv').textContent=e.target.value;alarmDirty()};
 
@@ -775,34 +832,38 @@ function renderAlarm(fill){
     alarmLoaded=true;
     $('alOn').checked=A.on;$('alTime').value=`${pad(A.h)}:${pad(A.m)}`;alDaysSel=A.days;
     document.querySelectorAll('#alDays button').forEach(b=>b.classList.toggle('on',!!(alDaysSel&1<<b.dataset.d)));
-    const sel=$('alStation');sel.innerHTML='';sel.add(new Option('Ostatnio słuchana',-1));
+    const sel=$('alStation');sel.innerHTML='';sel.add(new Option(T('al.last','Last played'),-1));
     stations.forEach((s,i)=>sel.add(new Option(`${i+1}. ${s.name}`,i)));sel.value=A.station;
     $('alVol').value=A.vol;$('alVolv').textContent=A.vol;$('alRamp').value=A.ramp;$('alSun').value=A.sunrise;
     $('alSaved').textContent='';
   }
   $('clock').textContent=st.clock||'--:--';
-  $('clockDay').textContent=st.clock?DAY_NAMES[st.wday]:'Czas nie jest jeszcze ustawiony (radio pobiera go z internetu).';
-  $('alNext').textContent=A.ringing?(A.beeping?'Budzik pika (stacja nie zagrała).':'Budzik gra.'):
-    !A.on?'Budzik jest wyłączony.':A.next<0?'Budzik zadzwoni, gdy radio pobierze czas z internetu.':`Zadzwoni za ${durText(A.next)}.`;
+  $('clockDay').textContent=st.clock?DAY_NAMES[st.wday]:T('al.noTime','The time is not set yet (the radio gets it from the internet).');
+  $('alNext').textContent=A.ringing?(A.beeping?T('al.beeping','The alarm is beeping (the station did not start).'):T('al.playing','The alarm is playing.')):
+    !A.on?T('al.off','The alarm is off.'):A.next<0?T('al.wait','The alarm will ring once the radio gets the time from the internet.'):
+    T('al.next','Rings in {time}.',{time:durText(A.next)});
 }
 $('alSave').onclick=async()=>{
   const[h,m]=($('alTime').value||'07:00').split(':').map(Number);
   await post('/api/alarm',{on:$('alOn').checked?1:0,h,m,days:alDaysSel,station:$('alStation').value,vol:$('alVol').value,ramp:$('alRamp').value,sunrise:$('alSun').value});
-  await status();renderAlarm(true);$('alSaved').textContent='zapisano';
+  await status();renderAlarm(true);$('alSaved').textContent=T('al.saved','saved');
 };
-$('alTest').onclick=()=>{if(st.playing&&!confirm('Radio już gra, więc budzik pokaże tylko świt. Wypróbować?'))return;post('/api/alarm/test').then(status)};
+$('alTest').onclick=()=>{if(st.playing&&!confirm(T('al.test.q','The radio is already playing, so the alarm will only show the sunrise. Try it?')))return;post('/api/alarm/test').then(status)};
 
 // ---------- Halloween ----------
 
 const hwOpen=()=>!document.hidden&&document.querySelector('section[data-tab="halloween"]').classList.contains('on');
-const HW_STATES={off:'Wyłączony.',armed:'Czeka na gości…',scream:'Krzyczy!',paused:'Wstrzymany, bo gra radio. Zatrzymaj je, żeby straszył.'};
+const HW_STATES={off:T('hw.st.off','Off.'),armed:T('hw.st.armed','Waiting for guests…'),scream:T('hw.st.scream','Screaming!'),
+  paused:T('hw.st.paused','Paused because the radio is playing. Stop it to start scaring.')};
 let hwUrlFilled=false;
 function renderHw(){
   const H=st.hw;if(!H)return;
   $('hwOn').checked=H.on;
-  $('hwState').textContent=H.state==='cool'?`Odpoczywa jeszcze ${H.cool} s.`:H.state==='nofile'?(H.dl==='busy'?'Pobiera plik…':'Brak pliku z dźwiękiem: dodaj go niżej.'):HW_STATES[H.state]||'';
-  $('hwCount').textContent=H.count?`Krzyki od włączenia radia: ${H.count}, oczy w ostatnim najjaśniej ${Math.round(H.eye/2.55)}%`:'';
-  $('hwFile').textContent=H.dl==='busy'?'Pobieranie…':H.dl==='error'&&H.err?`Nie udało się: ${H.err}.`:H.file?`Plik w radiu: ${kb(H.file)}.`:'W radiu nie ma jeszcze pliku.';
+  $('hwState').textContent=H.state==='cool'?T('hw.st.cool','Resting for another {s} s.',{s:H.cool}):
+    H.state==='nofile'?(H.dl==='busy'?T('hw.st.dl','Downloading the file…'):T('hw.st.nofile','No sound file: add one below.')):HW_STATES[H.state]||'';
+  $('hwCount').textContent=H.count?T('hw.count','Screams since the radio started: {n}, brightest eyes in the last one {eye}%',{n:H.count,eye:Math.round(H.eye/2.55)}):'';
+  $('hwFile').textContent=H.dl==='busy'?T('hw.dlBusy','Downloading…'):H.dl==='error'&&H.err?T('hw.dlErr','Failed: {err}.',{err:fw(H.err)}):
+    H.file?T('hw.file','File in the radio: {size}.',{size:kb(H.file)}):T('hw.noFile','There is no file in the radio yet.');
   if(!hwUrlFilled&&H.url&&document.activeElement!==$('hwUrl')){$('hwUrl').value=H.url;hwUrlFilled=true}
   if(document.activeElement!==$('hwThr')){$('hwThr').value=H.thr;$('hwThrv').textContent=H.thr+' dB'}
   if(document.activeElement!==$('hwVol')){$('hwVol').value=H.vol;$('hwVolv').textContent=H.vol}
@@ -822,16 +883,19 @@ $('hwCool').onchange=e=>post('/api/hw',{cooldown:e.target.value}).then(status);
 $('hwColor').onchange=e=>post('/api/hw',{color:e.target.value}).then(status);
 $('hwGlow').onchange=e=>post('/api/hw',{glow:e.target.checked?1:0}).then(status);
 $('hwRest').onchange=e=>post('/api/hw',{rest:e.target.checked?1:0}).then(status);
-$('hwTest').onclick=async()=>{const r=await (await post('/api/hw/test')).json();if(r.error)alert('Nie da się: '+r.error);status()};
+// Komunikat o błędzie: prefiks z klucza + przetłumaczony komunikat z firmware'u.
+const failMsg=(k,en,err)=>T(k,en,{err:fw(err)});
+$('hwTest').onclick=async()=>{const r=await (await post('/api/hw/test')).json();if(r.error)alert(failMsg('err.cant','Cannot do that: {err}',r.error));status()};
 $('hwDl').onsubmit=async e=>{e.preventDefault();
   const r=await (await post('/api/hw/download',{url:$('hwUrl').value.trim()})).json();
-  if(r.error)alert('Nie pobrano: '+r.error);status()};
+  if(r.error)alert(failMsg('err.notDl','Not downloaded: {err}',r.error));status()};
 $('hwUpBtn').onclick=async()=>{
-  const f=$('hwUp').files[0];if(!f){alert('Wybierz plik MP3.');return}
-  if(f.size>3*1048576){alert('Plik jest większy niż 3 MB.');return}
+  const f=$('hwUp').files[0];if(!f){alert(T('hw.pick','Choose an MP3 file.'));return}
+  if(f.size>3*1048576){alert(T('hw.big','The file is larger than 3 MB.'));return}
   const fd=new FormData();fd.append('file',f,f.name);
-  $('hwFile').textContent='Wgrywanie…';$('hwUpBtn').disabled=true;
-  try{const r=await (await fetch('/api/hw/upload',{method:'POST',body:fd})).json();if(r.error)alert('Nie wgrano: '+r.error)}catch(e){alert('Nie wgrano pliku.')}
+  $('hwFile').textContent=T('hw.uploading','Uploading…');$('hwUpBtn').disabled=true;
+  try{const r=await (await fetch('/api/hw/upload',{method:'POST',body:fd})).json();if(r.error)alert(failMsg('err.notUp','Not uploaded: {err}',r.error))}
+  catch(e){alert(T('err.upFail','The file was not uploaded.'))}
   $('hwUpBtn').disabled=false;$('hwUp').value='';status()};
 
 // ---------- aktualizacje ----------
@@ -845,31 +909,32 @@ async function otaStatus(){
 }
 function renderOta(o){
   const busy=['checking','installing','restarting'].includes(o.state);
-  $('otaCur').textContent=`Zainstalowana wersja: ${o.version}`+(o.pending?' (nowa; zostanie na stałe po 30 s pracy z Wi-Fi)':'');
-  $('otaLast').hidden=!o.last;$('otaLast').textContent=o.last;$('otaLast').className=o.lastOk?'muted':'warn';
+  $('otaCur').textContent=T('ota.cur','Installed version: {v}',{v:o.version})+(o.pending?' '+T('ota.pending','(new; becomes permanent after 30 s of running with Wi-Fi)'):'');
+  $('otaLast').hidden=!o.last;$('otaLast').textContent=fw(o.last);$('otaLast').className=o.lastOk?'muted':'warn';
   $('otaCheck').disabled=busy;
   $('otaBar').hidden=!o.size;
   if(o.size)$('otaBar').firstChild.style.clipPath=`inset(0 ${(100-100*o.done/o.size).toFixed(1)}% 0 0)`;
-  $('otaMsg').textContent=o.state==='checking'?'Sprawdzam wydania na GitHubie…'
-    :o.state==='installing'?`Pobieram i zapisuję wersję ${o.target}: ${kb(o.done)} z ${kb(o.size)}.`
-    :o.state==='restarting'?`Wersja ${o.target} wgrana. Radio uruchamia się ponownie…`
-    :o.state==='error'?'Nie udało się: '+o.error
-    :o.state==='checked'?(o.releases.some(r=>r.cmp>0)?'Jest nowsza wersja.':'Masz najnowszą wersję.'):'';
+  $('otaMsg').textContent=o.state==='checking'?T('ota.checking','Checking releases on GitHub…')
+    :o.state==='installing'?T('ota.installing','Downloading and writing version {v}: {done} of {size}.',{v:o.target,done:kb(o.done),size:kb(o.size)})
+    :o.state==='restarting'?T('ota.restarting','Version {v} installed. The radio is restarting…',{v:o.target})
+    :o.state==='error'?failMsg('err.failed','Failed: {err}',o.error)
+    :o.state==='checked'?(o.releases.some(r=>r.cmp>0)?T('ota.newer','A newer version is available.'):T('ota.latest','You have the latest version.')):'';
   const ul=$('otaList');ul.innerHTML='';
   o.releases.forEach(r=>{
     const li=document.createElement('li'),n=document.createElement('span'),sm=document.createElement('small');
     n.className='url';n.textContent=r.v;
-    sm.textContent=[r.latest&&'najnowsze wydanie',r.cmp===0?'zainstalowana':r.cmp>0?'nowsza':r.cmp<0?'starsza':'',kb(r.size)].filter(Boolean).join(' · ');
+    sm.textContent=[r.latest&&T('ota.r.latest','latest release'),r.cmp===0?T('ota.r.installed','installed'):r.cmp>0?T('ota.r.newer','newer'):r.cmp<0?T('ota.r.older','older'):'',kb(r.size)].filter(Boolean).join(' · ');
     n.append(sm);li.append(n);
     if(r.cmp!==0){
-      const b=document.createElement('button');b.textContent=r.cmp<0?'Przywróć':'Zainstaluj';
+      const b=document.createElement('button');b.textContent=r.cmp<0?T('ota.restore','Restore'):T('ota.install','Install');
       if(r.cmp>0)b.className='primary';b.disabled=busy;b.onclick=()=>otaInstall(r.v,r.cmp<0);li.append(b)}
     ul.append(li)});
 }
 async function otaInstall(v,older){
-  if(!confirm(`Zainstalować wersję ${v}?${older?' To starsza wersja niż obecna.':''} Radio zamilknie na ok. minutę i uruchomi się ponownie.`))return;
+  if(!confirm(T('ota.q','Install version {v}?',{v})+(older?' '+T('ota.q.older','It is older than the current one.'):'')+' '+
+    T('ota.q.quiet','The radio will go quiet for about a minute and restart.')))return;
   const r=await (await post('/api/ota/install',{v})).json();
-  if(r.error)alert('Nie da się: '+r.error);
+  if(r.error)alert(failMsg('err.cant','Cannot do that: {err}',r.error));
   otaStatus();
 }
 // Po restarcie strona wczytuje się od nowa, bo nowa wersja może mieć inną stronę.
@@ -881,7 +946,7 @@ function otaWaitRestart(){
 }
 $('otaCheck').onclick=async()=>{
   const r=await (await post('/api/ota/check')).json();
-  if(r.error)alert('Nie da się: '+r.error);
+  if(r.error)alert(failMsg('err.cant','Cannot do that: {err}',r.error));
   otaStatus();
 };
 
@@ -895,59 +960,60 @@ const localUrl=()=>`http://${wifi.name||'radio'}.local`;
 
 function renderName(){
   if(!nameTouched)$('nameIn').value=wifi.name||'';
-  $('helpHost').textContent=localUrl();
-  $('nameNote').textContent=`Radio jest w sieci pod adresem ${localUrl()}, a przy wielu routerach także http://${wifi.name||'radio'}. `+
-    'Gdy masz kilka radioodbiorników, każdy powinien mieć inną nazwę. Dozwolone litery a–z, cyfry i myślnik; puste pole przywraca „radio”.';
+  document.querySelectorAll('.helpHost').forEach(e=>e.textContent=localUrl());
+  $('nameNote').textContent=T('wifi.name.info','The radio is on the network at {url}, and with many routers also at http://{name}. If you have several radios, give each a different name. Allowed: letters a–z, digits and hyphens; an empty field restores “radio”.',
+    {url:localUrl(),name:wifi.name||'radio'});
 }
 
 function renderWifi(){
   renderName();
   const ul=$('saved');ul.innerHTML='';
-  if(!wifi.saved.length)ul.innerHTML='<li class="muted">Brak zapamiętanych sieci.</li>';
+  if(!wifi.saved.length){const e=document.createElement('li');e.className='muted';e.textContent=T('wifi.noSaved','No saved networks.');ul.append(e)}
   wifi.saved.forEach(({ssid:s,ip,hidden,rssi,used})=>{
     const li=document.createElement('li');
     if(rssi)li.innerHTML=bars(rssi);
     const n=document.createElement('div');n.className='url';n.textContent=s;n.style.cursor='pointer';n.onclick=()=>pick(s);
     const sm=document.createElement('small');
-    sm.textContent=[rssi?`w zasięgu, ${rssi} dBm`:wifi.scanned&&!hidden?'poza zasięgiem':'',hidden&&'ukryta',
-      ip?`stały adres ${ip.split(' ')[0]}`:'DHCP',used&&'ostatnio '+new Date(used*1000).toLocaleDateString('pl-PL')].filter(Boolean).join(' · ');
+    sm.textContent=[rssi?T('wifi.inRange','in range, {rssi} dBm',{rssi}):wifi.scanned&&!hidden?T('wifi.outRange','out of range'):'',hidden&&T('wifi.isHidden','hidden'),
+      ip?T('wifi.staticIp','static address {ip}',{ip:ip.split(' ')[0]}):'DHCP',
+      used&&T('wifi.used','last used {date}',{date:new Date(used*1000).toLocaleDateString(LOCALE)})].filter(Boolean).join(' · ');
     n.append(sm);
     li.append(n);
     if(ip&&s!==wifi.connected){  // np. w hotspocie po nieudanej zmianie adresu
-      const r=document.createElement('button');r.className='small';r.textContent='DHCP';r.title='Przywróć automatyczny adres';
+      const r=document.createElement('button');r.className='small';r.textContent='DHCP';r.title=T('wifi.toDhcp','Restore automatic address');
       r.onclick=()=>post('/api/wifi/ip',{ssid:s,mode:'dhcp'}).then(wifiInfo);li.append(r);
     }
-    if(s===wifi.connected){const b=document.createElement('span');b.className='badge on';b.textContent='połączona';li.append(b)}
+    if(s===wifi.connected){const b=document.createElement('span');b.className='badge on';b.textContent=T('wifi.connected','connected');li.append(b)}
     if(s!==wifi.connected){
-      const d=document.createElement('button');d.className='del';d.textContent='✕';d.title='Zapomnij';
-      d.onclick=()=>{if(confirm(`Zapomnieć sieć „${s}”?`))post('/api/wifi/forget',{ssid:s}).then(wifiInfo)};
+      const d=document.createElement('button');d.className='del';d.textContent='✕';d.title=T('wifi.forget','Forget');
+      d.onclick=()=>{if(confirm(T('wifi.forget.q','Forget the network {net}?',{net:Q(s)})))post('/api/wifi/forget',{ssid:s}).then(wifiInfo)};
       li.append(d);
     }
     ul.append(li);
   });
   renderIp();
   $('wifiWarn').hidden=!wifi.failed;
-  $('wifiWarn').textContent=`Sieć „${wifi.failed}” była w zasięgu, ale radio nie połączyło się z nią, więc wybrało „${wifi.connected}”. Sprawdź hasło tej sieci.`;
-  const list=savedNames().map(s=>`„${s}”`).join(' ani ');
-  $('apReason').textContent={
-    button:'Tryb konfiguracji włączyło przytrzymanie BOOT. Zapamiętane sieci zostały: możesz dodać nową albo wrócić bez zmian (to samo robi ponowne przytrzymanie BOOT).',
-    failed:`Radio nie połączyło się z ${list}. Sprawdź router albo wybierz inną sieć.`,
-    none:'Wybierz sieć Wi-Fi, z którą radio ma się łączyć.'}[wifi.reason]+
-    (wifi.saved.length?' Gdy przez 5 minut nikt nie będzie połączony z hotspotem, radio samo wróci do zapamiętanych sieci.':'');
+  $('wifiWarn').textContent=T('wifi.failed','The network {failed} was in range, but the radio could not connect to it, so it chose {net}. Check the password of that network.',
+    {failed:Q(wifi.failed),net:Q(wifi.connected)});
+  const list=savedNames().map(Q).join(T('wifi.or',' or '));
+  const R={button:T('ap.button','Setup mode was started by holding BOOT. Saved networks are kept: you can add a new one or go back without changes (holding BOOT again does the same).'),
+    failed:T('ap.failed','The radio could not connect to {list}. Check the router or choose another network.',{list}),
+    none:T('ap.none','Choose the Wi-Fi network the radio should connect to.')};
+  $('apReason').textContent=(R[wifi.reason]||'')+(wifi.saved.length?' '+T('ap.back','If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.'):'');
   $('apCancel').hidden=!wifi.saved.length;
   passHint();
 }
 
 function passHint(){
   const s=$('ssidIn').value,h=$('passHint');
-  h.textContent=openNets.has(s)?'Sieć otwarta, bez hasła.':savedNames().includes(s)?'Zostaw hasło puste, żeby zachować zapamiętane.':'';
+  h.textContent=openNets.has(s)?T('wifi.open','Open network, no password.'):savedNames().includes(s)?T('wifi.keepPass','Leave the password empty to keep the saved one.'):'';
   h.hidden=!h.textContent;
 }
 function pick(ssid){$('ssidIn').value=ssid;$('passIn').value='';$('hiddenIn').checked=!!(wifi.saved.find(s=>s.ssid===ssid)||{}).hidden;passHint();
   document.querySelectorAll('#nets li').forEach(li=>li.classList.toggle('on',li.dataset.ssid===ssid));$('passIn').focus()}
 
 async function scan(){
-  $('scan').disabled=true;$('scanMsg').textContent='Szukam sieci…';
+  $('scan').disabled=true;$('scanMsg').textContent=T('wifi.scanning','Scanning…');
   try{
     for(let k=0;k<25;k++){
       const r=await (await fetch('/api/scan',{cache:'no-store'})).json();
@@ -963,14 +1029,14 @@ function showNets(list){
   const nets=Object.values(best).sort((a,b)=>b.rssi-a.rssi);
   openNets=new Set(nets.filter(n=>!n.lock).map(n=>n.ssid));
   const ul=$('nets');ul.innerHTML='';
-  if(!nets.length)ul.innerHTML='<li class="muted">Nie znaleziono sieci.</li>';
+  if(!nets.length){const e=document.createElement('li');e.className='muted';e.textContent=T('wifi.none','No networks found.');ul.append(e)}
   nets.forEach(n=>{
     const li=document.createElement('li');li.dataset.ssid=n.ssid;li.innerHTML=bars(n.rssi);
     const s=document.createElement('span');s.className='name';s.textContent=n.ssid;
     const m=document.createElement('span');m.className='muted';m.textContent=`${n.rssi} dBm`;
     if(n.lock)m.insertAdjacentHTML('afterbegin',LOCK+' ');
     li.append(s,m);
-    if(savedNames().includes(n.ssid)){const b=document.createElement('span');b.className='badge';b.textContent='zapamiętana';li.insertBefore(b,m)}
+    if(savedNames().includes(n.ssid)){const b=document.createElement('span');b.className='badge';b.textContent=T('wifi.isSaved','saved');li.insertBefore(b,m)}
     li.onclick=()=>pick(n.ssid);ul.append(li);
   });
   passHint();
@@ -998,9 +1064,10 @@ function renderIp(){
   }
   const st=document.querySelector('input[name=ipmode]:checked').value==='static';
   $('ipFields').style.display=st?'':'none';
-  $('ipNote').textContent=`Dotyczy sieci „${cur.ssid}”. `+(st?'Adres musi być w tej samej sieci co brama i poza pulą DHCP routera (albo zarezerwuj go w routerze). ':
-    (wifi.static?'':'Pola podpowiadają adres przydzielony teraz przez router. '))+
-    'Gdy po zmianie strona się nie otworzy, przytrzymaj BOOT: w trybie konfiguracji przywrócisz DHCP przyciskiem przy sieci.';
+  $('ipNote').textContent=[T('wifi.ip.for','Applies to the network {net}.',{net:Q(cur.ssid)}),
+    st?T('wifi.ip.static',"The address must be in the same network as the gateway and outside the router's DHCP pool (or reserve it in the router)."):
+      wifi.static?'':T('wifi.ip.dhcp','The fields suggest the address the router has assigned now.'),
+    T('wifi.ip.boot','If the page does not open after the change, hold BOOT: in setup mode you can restore DHCP with the button next to the network.')].filter(Boolean).join(' ');
 }
 document.querySelectorAll('input[name=ipmode]').forEach(r=>r.onchange=()=>{ipTouched=true;renderIp()});
 ['ipAddr','ipMask','ipGw','ipDns'].forEach(id=>$(id).oninput=()=>ipTouched=true);
@@ -1008,38 +1075,39 @@ $('ipSave').onclick=async()=>{
   const st=document.querySelector('input[name=ipmode]:checked').value==='static';
   const d={ssid:wifi.connected,mode:st?'static':'dhcp',ip:$('ipAddr').value.trim(),mask:$('ipMask').value.trim(),gw:$('ipGw').value.trim(),dns:$('ipDns').value.trim()};
   const r=await (await post('/api/wifi/ip',d)).json();
-  if(r.error){alert('Nie zapisano: '+r.error);return}
-  wifiDone(st?`Radio łączy się ponownie z adresem ${d.ip}. Strona otworzy się sama, gdy radio wróci (ok. 20 s); ${localUrl()} też zadziała.`:
-    `Radio łączy się ponownie i pobierze adres z routera. Strona odświeży się sama; jeśli była otwarta po numerze IP, użyj ${localUrl()}.`,true,st?d.ip:'');
+  if(r.error){alert(failMsg('err.notSaved','Not saved: {err}',r.error));return}
+  wifiDone(st?T('wifi.ip.doneStatic','The radio is reconnecting with the address {ip}. This page reopens by itself when the radio is back (about 20 s); {url} works too.',{ip:d.ip,url:localUrl()}):
+    T('wifi.ip.doneDhcp','The radio is reconnecting and will get an address from the router. This page refreshes by itself; if it was opened by IP number, use {url}.',{url:localUrl()}),true,st?d.ip:'');
 };
 $('nameIn').oninput=()=>nameTouched=true;
 $('nameSave').onclick=async()=>{
   const r=await (await post('/api/wifi/name',{name:$('nameIn').value})).json();
-  if(r.error){alert('Nie zapisano: '+r.error);return}
+  if(r.error){alert(failMsg('err.notSaved','Not saved: {err}',r.error));return}
   const changed=r.name!==wifi.name;
   wifi.name=r.name;nameTouched=false;renderName();
   if(!changed)return;
-  if(apMode){wifiDone(`Nazwa „${r.name}” zadziała, gdy radio połączy się z siecią.`);return}
-  wifiDone(`Radio uruchamia się ponownie jako „${r.name}”. Strona otworzy się sama pod nową nazwą, gdy radio wróci (ok. 20 s). Jeśli tak się nie stanie, użyj adresu http://${wifi.ip}: router może potrzebować chwili na nową nazwę.`,
-    true,'',location.hostname.replace(/^[^.]+/,r.name));
+  if(apMode){wifiDone(T('wifi.name.ap','The name {name} will work once the radio connects to a network.',{name:Q(r.name)}));return}
+  wifiDone(T('wifi.name.done','The radio is restarting as {name}. This page reopens by itself under the new name when the radio is back (about 20 s). If it does not, use http://{ip}: the router may need a moment for the new name.',
+    {name:Q(r.name),ip:wifi.ip}),true,'',location.hostname.replace(/^[^.]+/,r.name));
 };
 
 $('scan').onclick=scan;
 $('ssidIn').oninput=passHint;
-$('showPw').onclick=()=>{const p=$('passIn'),show=p.type==='password';p.type=show?'text':'password';$('showPw').textContent=show?'Ukryj':'Pokaż'};
+$('showPw').onclick=()=>{const p=$('passIn'),show=p.type==='password';p.type=show?'text':'password';$('showPw').textContent=show?T('wifi.hide','Hide'):T('wifi.show','Show')};
 $('wifiForm').onsubmit=async e=>{
   e.preventDefault();
   const ssid=$('ssidIn').value,pass=$('passIn').value,d={ssid,pass,hidden:$('hiddenIn').checked?1:0};
   if(!pass&&!openNets.has(ssid)){
     if(savedNames().includes(ssid))d.keep=1;
-    else if(!confirm(`Połączyć z siecią „${ssid}” bez hasła?`))return;
+    else if(!confirm(T('wifi.noPass.q','Connect to the network {net} without a password?',{net:Q(ssid)})))return;
   }
   const r=await (await post('/api/wifi',d)).json();
-  if(r.error){alert('Nie zapisano: '+r.error);return}
-  if(apMode)wifiDone(`Radio łączy się z siecią „${ssid}”. Połącz telefon z tą samą siecią i otwórz ${localUrl()}.`);
-  else wifiDone(`Radio uruchamia się ponownie i łączy z siecią „${ssid}”. Strona odświeży się sama, gdy radio wróci (do ok. 40 s). Jeśli telefon jest w innej sieci, przełącz go i otwórz ${localUrl()}.`,true);
+  if(r.error){alert(failMsg('err.notSaved','Not saved: {err}',r.error));return}
+  if(apMode)wifiDone(T('wifi.done.ap','The radio is connecting to the network {net}. Connect your phone to the same network and open {url}.',{net:Q(ssid),url:localUrl()}));
+  else wifiDone(T('wifi.done.sta','The radio is restarting and connecting to the network {net}. This page refreshes by itself when the radio is back (up to about 40 s). If your phone is on a different network, switch it and open {url}.',
+    {net:Q(ssid),url:localUrl()}),true);
 };
-$('apCancel').onclick=()=>post('/api/wifi/cancel').then(()=>wifiDone(`Radio wraca do zapamiętanych sieci. Połącz telefon z domową siecią i za chwilę otwórz ${localUrl()}.`));
+$('apCancel').onclick=()=>post('/api/wifi/cancel').then(()=>wifiDone(T('ap.cancelled','The radio is going back to the saved networks. Connect your phone to your home network and open {url} in a moment.',{url:localUrl()})));
 
 // ---------- stan ----------
 
@@ -1050,7 +1118,7 @@ function meter(id,[rms,pk],lo=-60){
   peaks[id]=Math.max(pk,(peaks[id]??-120)-1.5);  // szczyt opada 1,5 dB na odczyt
   $(id).querySelector('i').style.clipPath=`inset(0 ${100-pct(rms)}% 0 0)`;
   $(id).querySelector('b').style.left=`calc(${pct(peaks[id])}% - 2px)`;
-  $(id+'V').textContent=rms<=-119?'cisza':`${rms.toFixed(0)} / ${pk.toFixed(0)}`;
+  $(id+'V').textContent=rms<=-119?T('lv.silence','silence'):`${rms.toFixed(0)} / ${pk.toFixed(0)}`;
 }
 async function levels(){
   const s=stanOpen(),h=hwOpen();
@@ -1060,36 +1128,43 @@ async function levels(){
   setTimeout(levels,s||h?150:1000);
 }
 
-const kb=n=>n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.round(n/1024)+' KB';
+const kb=n=>n>=1048576?num((n/1048576).toFixed(1))+' MB':Math.round(n/1024)+' KB';
 const dur=s=>{const d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;
   return(d?d+' d ':'')+(d||h?h+' h ':'')+m+' min'+(d||h?'':` ${s%60} s`)};
+const ofSize=(a,b)=>T('ofSize','{a} of {b}',{a:kb(a),b:kb(b)});
 async function diag(){
   if(!stanOpen())return;
   let d;try{d=await (await fetch('/api/diag',{cache:'no-store'})).json()}catch(e){return}
   const S=d.stream,W=d.wifi,Y=d.sys,cur=stations[st.station];
   const on=S.playing&&S.codec&&S.codec!=='NONE';
   tableRows('dStream',[
-    ['Stacja',(cur?`${st.station+1}. ${cur.name}`:'—')+(S.name&&cur&&S.name!==cur.name?` („${S.name}”)`:'')],
-    ...(S.genre?[['Gatunek',S.genre]]:[]),...(S.desc?[['Opis',S.desc]]:[]),
+    [T('stream.station','Station'),(cur?`${st.station+1}. ${cur.name}`:'—')+(S.name&&cur&&S.name!==cur.name?` (${Q(S.name)})`:'')],
+    ...(S.genre?[[T('stream.genre','Genre'),S.genre]]:[]),...(S.desc?[[T('stream.desc','Description'),S.desc]]:[]),
     ['Format',on?`${S.codec}${S.bitrate?`, ${Math.round(S.bitrate/1000)} kb/s`:''}`:'—'],
-    ['Dźwięk',on&&S.rate?`${(S.rate/1000).toString().replace('.',',')} kHz, ${S.channels===1?'mono':'stereo'}, ${S.bits} bit`:'—'],
-    ['Gra od',S.since>=0?dur(S.since):'—'],['Zerwania',String(S.losses)],
-    ['Adres',S.url||'—'],...(S.web?[['Strona',S.web]]:[])]);
+    [T('stream.audio','Audio'),on&&S.rate?`${num(S.rate/1000)} kHz, ${S.channels===1?'mono':'stereo'}, ${S.bits} bit`:'—'],
+    [T('stream.since','Playing for'),S.since>=0?dur(S.since):'—'],[T('stream.losses','Dropouts'),String(S.losses)],
+    [T('address','Address'),S.url||'—'],...(S.web?[[T('stream.web','Website'),S.web]]:[])]);
   const sec=S.bitrate?S.buf/(S.bitrate/8):0;
   $('dBuf').querySelector('i').style.clipPath=`inset(0 ${100-(S.bufSize?S.buf/S.bufSize*100:0)}% 0 0)`;
   $('dBufV').textContent=S.bufSize?`${kb(S.buf)}`+(on&&sec?`, ${sec.toFixed(0)} s`:''):'—';
-  const q=['',' (słaby)',' (średni)',' (dobry)',' (bardzo dobry)'][signal(W.rssi)];
-  tableRows('dWifi',[['Sieć',W.ssid||'—'],['Sygnał',`${W.rssi} dBm${q}`+(W.rssiAvg?`, średnio ${W.rssiAvg} dBm z 30 s`:''),bars(W.rssi)],
-    ['Wybór sieci',W.choice||'—'],['Łączenie przy starcie',(W.connectMs/1000).toFixed(1).replace('.',',')+' s'],['Kanał',String(W.channel)],['Punkt dostępu',W.bssid],
-    ['IP',`${W.ip} (${W.static?'stały':'DHCP'})`],['Maska',W.mask],['Brama',W.gw],['DNS',W.dns],['MAC',W.mac],['Adres',`http://${W.host}`]]);
-  const ms=us=>(us/1000).toFixed(us<10000?1:0).replace('.',',')+' ms';
-  tableRows('dPerf',[['Zadanie audio',`najdłuższa przerwa ${ms(Y.audioGap)}, przestoje > 40 ms: ${Y.stalls}`],
-    ['Dekodowanie',`najdłużej ${ms(Y.audioLoop)} na raz`],['Słaby strumień',`${Y.slow} razy`],
-    ['Strona i przyciski',`najdłuższy obieg ${ms(Y.mainLoop)}`]]);
-  tableRows('dSys',[['Czas pracy',dur(Y.uptime)],['Ostatni restart',Y.reset],['Temperatura układu',`${Y.temp.toFixed(0)} °C`],
-    ['RAM wolny',`${kb(Y.heap)} (najmniej ${kb(Y.heapMin)})`],['PSRAM wolny',`${kb(Y.psram)} z ${kb(Y.psramSize)}`],
-    ['FFat',Y.fs>=0?`${kb(Y.fs)} z ${kb(Y.fsSize)}`:'niezamontowany'],['Bateria',st.battery>=0?`${st.battery}%`:'pomiar niepodłączony'],
-    ['Procesor',`ESP32-S3, ${Y.cpu} MHz, flash ${kb(Y.flash)}`],['Wersja radia',Y.fw],['Oprogramowanie',`Arduino ${Y.core}, ESP-IDF ${Y.sdk}`],['Zbudowano',Y.build]]);
+  tableRows('dWifi',[[T('wifi.net','Network'),W.ssid||'—'],
+    [T('wifi.signal','Signal'),`${W.rssi} dBm${SIGNAL[signal(W.rssi)]}`+(W.rssiAvg?', '+T('wifi.avg','average {rssi} dBm over 30 s',{rssi:W.rssiAvg}):''),bars(W.rssi)],
+    [T('wifi.choice','Network choice'),fw(W.choice)||'—'],[T('wifi.connTime','Connecting at start-up'),num((W.connectMs/1000).toFixed(1))+' s'],
+    [T('wifi.channel','Channel'),String(W.channel)],[T('wifi.bssid','Access point'),W.bssid],
+    ['IP',`${W.ip} (${W.static?T('wifi.ipStatic','static'):'DHCP'})`],[T('wifi.mask','Subnet mask'),W.mask],[T('wifi.gw','Gateway'),W.gw],['DNS',W.dns],['MAC',W.mac],
+    [T('address','Address'),`http://${W.host}`]]);
+  const ms=us=>num((us/1000).toFixed(us<10000?1:0))+' ms';
+  tableRows('dPerf',[[T('perf.audio','Audio task'),T('perf.audio.v','longest gap {gap}, stalls > 40 ms: {n}',{gap:ms(Y.audioGap),n:Y.stalls})],
+    [T('perf.decode','Decoding'),T('perf.decode.v','at most {t} at a time',{t:ms(Y.audioLoop)})],
+    [T('perf.slow','Weak stream'),T('perf.slow.v','{n} times',{n:Y.slow})],
+    [T('perf.main','Page and buttons'),T('perf.main.v','longest loop {t}',{t:ms(Y.mainLoop)})]]);
+  tableRows('dSys',[[T('sys.uptime','Uptime'),dur(Y.uptime)],[T('sys.reset','Last restart'),fw(Y.reset)],[T('sys.temp','Chip temperature'),`${Y.temp.toFixed(0)} °C`],
+    [T('sys.ram','Free RAM'),T('sys.ram.v','{free} (lowest {min})',{free:kb(Y.heap),min:kb(Y.heapMin)})],
+    [T('sys.psram','Free PSRAM'),ofSize(Y.psram,Y.psramSize)],
+    ['FFat',Y.fs>=0?ofSize(Y.fs,Y.fsSize):T('sys.noFs','not mounted')],
+    [T('sys.battery','Battery'),st.battery>=0?`${st.battery}%`:T('sys.noBattery','measurement not wired up')],
+    [T('sys.cpu','Processor'),`ESP32-S3, ${Y.cpu} MHz, flash ${kb(Y.flash)}`],[T('sys.fw','Radio version'),Y.fw],
+    [T('sys.sw','Software'),`Arduino ${Y.core}, ESP-IDF ${Y.sdk}`],[T('sys.build','Built'),Y.build]]);
 }
 
 // ---------- sterowanie ----------
@@ -1101,7 +1176,7 @@ $('announce').onchange=e=>post('/api/announce',{on:e.target.checked?1:0}).then(s
 $('vol').oninput=e=>$('volv').textContent=e.target.value;
 $('vol').onchange=e=>post('/api/volume',{v:e.target.value}).then(status);
 $('add').onsubmit=e=>{e.preventDefault();post('/api/stations/add',new FormData(e.target)).then(r=>r.json()).then(r=>{
-  if(r.error){alert('Nie dodano: '+r.error);return}e.target.reset();load()})};
+  if(r.error){alert(failMsg('err.notAdded','Not added: {err}',r.error));return}e.target.reset();load()})};
 
 // Wyszukiwarka stacji: przeglądarka pyta katalog radio-browser.info wprost (API pozwala na zapytania
 // z innych stron), a do radia trafia tylko wybrana stacja przez /api/stations/add.
@@ -1126,60 +1201,64 @@ function renderFound(){
     u.append(sm);li.append(u);
     if(!s.hls){  // HLS większość przeglądarek gra tylko przez dodatkowy skrypt, a radio i tak sobie z nim radzi
       const p=document.createElement('button');p.className='small';p.textContent=previewUrl===s.url?'■':'▶';
-      p.title=previewUrl===s.url?'Zatrzymaj odsłuch':'Posłuchaj w tym urządzeniu';
+      p.title=previewUrl===s.url?T('st.prevStop','Stop preview'):T('st.prev','Listen on this device');
       p.onclick=()=>{if(previewUrl===s.url)return stopPreview();stopPreview();
-        preview=new Audio(s.url);previewUrl=s.url;preview.onerror=()=>{if(previewUrl===s.url){stopPreview();alert('Przeglądarka nie odtworzy tej stacji. Radio może sobie z nią poradzić: dodaj ją i spróbuj.')}};
+        preview=new Audio(s.url);previewUrl=s.url;preview.onerror=()=>{if(previewUrl===s.url){stopPreview();
+          alert(T('st.prevErr','The browser cannot play this station. The radio may still handle it: add it and try.'))}};
         preview.play().catch(()=>{});renderFound()};
       li.append(p);
     }
     const i=stations.findIndex(x=>x.url===s.url||x.url===s.rawUrl);
-    if(i>=0){const b=document.createElement('button');b.className='small';b.textContent=`nr ${i+1} ▶`;b.title='Graj w radiu';
+    if(i>=0){const b=document.createElement('button');b.className='small';b.textContent=T('st.no','no. {n} ▶',{n:i+1});b.title=T('st.playRadio','Play on the radio');
       b.onclick=()=>{stopPreview();play(i)};li.append(b)}
-    else{const b=document.createElement('button');b.className='small primary';b.textContent='Dodaj';b.onclick=()=>addFound(s,b);li.append(b)}
+    else{const b=document.createElement('button');b.className='small primary';b.textContent=T('add','Add');b.onclick=()=>addFound(s,b);li.append(b)}
     ul.append(li);
   });
 }
 async function addFound(s,b){
-  if(stations.length>=99){alert('Lista ma już 99 stacji. Usuń którąś, żeby dodać nową.');return}
+  if(stations.length>=99){alert(T('st.full','The list already has 99 stations. Delete one to add a new one.'));return}
   b.disabled=true;
-  const r=await (await post('/api/stations/add',{name:s.name.slice(0,40),url:s.url})).json().catch(()=>({error:'brak odpowiedzi radia'}));
-  if(r.error){b.disabled=false;alert('Nie dodano: '+r.error);return}
+  const r=await (await post('/api/stations/add',{name:s.name.slice(0,40),url:s.url})).json().catch(()=>({error:T('err.noAnswer','no answer from the radio')}));
+  if(r.error){b.disabled=false;alert(failMsg('err.notAdded','Not added: {err}',r.error));return}
   rb('url/'+s.uuid).catch(()=>{});  // licznik kliknięć katalogu, o który proszą jego autorzy
   load();
 }
-[['','wszystkie'],['PL','Polska'],['GB','Wielka Brytania'],['DE','Niemcy'],['US','USA'],['FR','Francja'],['IT','Włochy'],['ES','Hiszpania'],
- ['NL','Holandia'],['AT','Austria'],['CH','Szwajcaria'],['CZ','Czechy'],['SK','Słowacja'],['UA','Ukraina']].forEach(([v,l])=>$('fCountry').add(new Option(l,v)));
-[['','dowolny'],['pop','pop'],['rock','rock'],['dance','dance'],['electronic','elektroniczna'],['house','house'],['jazz','jazz'],['classical','klasyczna'],
- ['chillout','chillout'],['80s','lata 80.'],['90s','lata 90.'],['metal','metal'],['hip hop','hip-hop'],['news','wiadomości'],['talk','rozmowy'],
- ['christmas','świąteczna']].forEach(([v,l])=>$('fTag').add(new Option(l,v)));
+// Kraje: kolejność ze słownika (kraj języka na górze), nazwy z przeglądarki (Intl.DisplayNames).
+{let names=null;try{names=new Intl.DisplayNames([LANG],{type:'region'})}catch(e){}
+  $('fCountry').add(new Option(T('st.allCountries','all'),''));
+  T('countries','GB,US,IE,CA,AU,DE,FR,IT,ES,NL,AT,CH,PL,CZ,SK,UA').split(',').forEach(c=>{let n=c;try{n=names?names.of(c):c}catch(e){}$('fCountry').add(new Option(n,c))})}
+[['',T('genre.any','any')],['pop','pop'],['rock','rock'],['dance','dance'],['electronic',T('genre.electronic','electronic')],['house','house'],['jazz','jazz'],
+ ['classical',T('genre.classical','classical')],['chillout','chillout'],['80s',T('genre.80s','80s')],['90s',T('genre.90s','90s')],['metal','metal'],['hip hop','hip-hop'],
+ ['news',T('genre.news','news')],['talk',T('genre.talk','talk')],['christmas',T('genre.christmas','Christmas')]].forEach(([v,l])=>$('fTag').add(new Option(l,v)));
 $('find').onsubmit=async e=>{
   e.preventDefault();
   const p=new URLSearchParams({hidebroken:'true',order:'clickcount',reverse:'true',limit:'40'});
   const name=$('fName').value.trim(),cc=$('fCountry').value,tag=$('fTag').value;
   if(name)p.set('name',name);if(cc)p.set('countrycode',cc);if(tag)p.set('tag',tag);
-  stopPreview();found=[];renderFound();$('fInfo').textContent='Szukam…';
+  stopPreview();found=[];renderFound();$('fInfo').textContent=T('st.searching','Searching…');
   try{
     const seen=new Set();
     found=(await rb('stations/search?'+p)).filter(s=>/^https?:\/\//.test(s.url_resolved)&&!/H\.264|VP[89]|WMA/i.test(s.codec))
       .map(s=>({name:s.name.replace(/\s+/g,' ').trim(),url:s.url_resolved,rawUrl:s.url,uuid:s.stationuuid,countrycode:s.countrycode,
         codec:s.codec,bitrate:s.bitrate,hls:!!s.hls,tags:s.tags||''}))
       .filter(s=>s.name&&!seen.has(s.url)&&seen.add(s.url));
-    $('fInfo').textContent=found.length?`Znalezione stacje: ${found.length}${found.length>=35?' (najczęściej słuchane)':''}.`:'Nic nie znaleziono. Spróbuj krótszej nazwy, innego kraju albo gatunku.';
-  }catch(err){$('fInfo').textContent='Brak połączenia z katalogiem radio-browser.info. Sprawdź internet w tym urządzeniu.'}
+    $('fInfo').textContent=found.length?T('st.found','Stations found: {n}.',{n:found.length})+(found.length>=35?' '+T('st.foundTop','Showing the most listened.'):''):
+      T('st.notFound','Nothing found. Try a shorter name, another country or genre.');
+  }catch(err){$('fInfo').textContent=T('st.rbErr','No connection to the radio-browser.info directory. Check the internet on this device.')}
   renderFound();
 };
-[[15,'15 min'],[30,'30 min'],[60,'1 h'],[90,'1,5 h'],[0,'Nie wyłączaj']].forEach(([v,l])=>{
+[[15,'15 min'],[30,'30 min'],[60,'1 h'],[90,num('1.5')+' h'],[0,T('radio.never','Never')]].forEach(([v,l])=>{
   const b=document.createElement('button');b.dataset.min=v;b.textContent=l;b.onclick=()=>post('/api/sleep',{min:v}).then(status);$('sleepChips').append(b)});
 ['toneB','toneM','toneT'].forEach(id=>{
   $(id).oninput=e=>$(id+'v').textContent=db(+e.target.value);
   $(id).onchange=e=>post('/api/tone',{[id.slice(-1).toLowerCase()]:e.target.value}).then(status)});
-[['Płasko','0,0,0'],['Więcej basu','6,0,-2'],['Mowa','-4,4,1'],['Jaśniej','0,1,5'],['Cicho w nocy','-6,2,-4']].forEach(([l,v])=>{
+[[T('tone.flat','Flat'),'0,0,0'],[T('tone.bassy','More bass'),'6,0,-2'],[T('tone.speech','Speech'),'-4,4,1'],[T('tone.bright','Brighter'),'0,1,5'],[T('tone.night','Quiet night'),'-6,2,-4']].forEach(([l,v])=>{
   const b=document.createElement('button');b.dataset.v=v;b.textContent=l;
   b.onclick=()=>{const[x,y,z]=v.split(',');post('/api/tone',{b:x,m:y,t:z}).then(status)};$('tonePresets').append(b)});
 $('clapOn').onchange=e=>post('/api/clap',{on:e.target.checked?1:0}).then(status);
-[[1,'Niska'],[2,'Średnia'],[3,'Wysoka']].forEach(([v,l])=>{const b=document.createElement('button');b.dataset.s=v;b.textContent=l;
+[[1,T('clap.low','Low')],[2,T('clap.mid','Medium')],[3,T('clap.high','High')]].forEach(([v,l])=>{const b=document.createElement('button');b.dataset.s=v;b.textContent=l;
   b.onclick=()=>post('/api/clap',{sens:v}).then(status);$('clapSens').append(b)});
-$('reset').onclick=()=>{if(confirm('Zastąpić listę stacji domyślną? Stacje dodane ręcznie zostaną usunięte.'))post('/api/stations/reset',{}).then(load).then(status)};
+$('reset').onclick=()=>{if(confirm(T('st.def.q','Replace the station list with the default one? Stations you added will be removed.')))post('/api/stations/reset',{}).then(load).then(status)};
 
 MODES.forEach(([m,label])=>{const b=document.createElement('button');b.dataset.m=m;b.textContent=label;
   b.onclick=()=>post('/api/led',{mode:m}).then(status);$('modes').append(b)});
@@ -1189,10 +1268,10 @@ $('ledAuto').oninput=e=>$('ledAutov').textContent=e.target.value+' s';
 $('ledAuto').onchange=e=>post('/api/led',{auto:e.target.value}).then(status);
 $('ledDark').onchange=e=>post('/api/led',{dark:e.target.checked?1:0}).then(status);
 
-(async()=>{
-  await wifiInfo();
-  apMode=!!wifi.ap;
-  if(apMode){document.body.classList.add('ap');showTab();renderHero();scan()}
-  else{load().then(status);setInterval(status,3000);setInterval(diag,2000);levels();otaStatus()}
+showTab();  // dopiero teraz: showTab woła funkcje zdefiniowane wyżej (diag, renderAlarm)
+await wifiInfo();
+apMode=!!wifi.ap;
+if(apMode){document.body.classList.add('ap');showTab();renderHero();scan()}
+else{load().then(status);setInterval(status,3000);setInterval(diag,2000);levels();otaStatus()}
 })();
 </script></body></html>)HTML";

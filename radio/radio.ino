@@ -38,6 +38,7 @@
 
 #include "Audio.h"
 #include "board.h"
+#include "i18n.h"
 #include "leds.h"
 #include "mics.h"
 #include "ota.h"
@@ -1181,13 +1182,13 @@ void handleStatus() {
 void handleLed() {
   if (server.hasArg("mode")) {
     leds::Mode m;
-    if (!leds::modeFromId(server.arg("mode"), m)) return sendError("nieznany tryb");
+    if (!leds::modeFromId(server.arg("mode"), m)) return sendError("unknown mode");
     applyLedMode(m);
   }
   if (server.hasArg("color")) {
     String c = server.arg("color");
     if (c.startsWith("#")) c.remove(0, 1);
-    if (c.length() != 6) return sendError("kolor w formacie #rrggbb");
+    if (c.length() != 6) return sendError("color must be #rrggbb");
     leds::setColor(strtoul(c.c_str(), nullptr, 16));
   }
   if (server.hasArg("brightness")) leds::setBrightness(constrain(server.arg("brightness").toInt(), 0, 255));
@@ -1210,8 +1211,8 @@ void handleStations() {
 
 void handlePlay() {
   int i = server.hasArg("i") ? server.arg("i").toInt() : currentStation;
-  if (i < 0 || i >= (int)stations.size()) return sendError("zly numer stacji");
-  if (ota::busy()) return sendError("trwa aktualizacja");
+  if (i < 0 || i >= (int)stations.size()) return sendError("invalid station number");
+  if (ota::busy()) return sendError("update in progress");
   sendOk();  // odpowiedź przed connecttohost, które potrafi chwilę trwać
   play(i);
 }
@@ -1222,8 +1223,8 @@ void handleAddStation() {
   name.trim();
   url.trim();
   if (name.isEmpty() || !(url.startsWith("http://") || url.startsWith("https://")))
-    return sendError("podaj nazwe i adres http/https");
-  if (stations.size() >= MAX_STATIONS) return sendError("lista jest pelna");
+    return sendError("enter a name and an http/https address");
+  if (stations.size() >= MAX_STATIONS) return sendError("the station list is full");
   name.replace("\t", " ");
   stations.push_back({name, url});
   saveStations();
@@ -1232,7 +1233,7 @@ void handleAddStation() {
 
 void handleDeleteStation() {
   int i = server.arg("i").toInt();
-  if (i < 0 || i >= (int)stations.size()) return sendError("zly numer stacji");
+  if (i < 0 || i >= (int)stations.size()) return sendError("invalid station number");
   bool wasCurrent = (i == currentStation);
   stations.erase(stations.begin() + i);
   if (i < currentStation || currentStation >= (int)stations.size()) currentStation = max(0, currentStation - 1);
@@ -1258,7 +1259,7 @@ void handleResetStations() {
 
 void handleFavourite() {
   int i = server.arg("i").toInt();
-  if (i < 0 || i >= (int)stations.size()) return sendError("zly numer stacji");
+  if (i < 0 || i >= (int)stations.size()) return sendError("invalid station number");
   stations[i].fav = server.arg("on") == "1";
   saveStations();
   sendOk();
@@ -1308,7 +1309,7 @@ void handleScare() {
   if (server.hasArg("color")) {
     String c = server.arg("color");
     if (c.startsWith("#")) c.remove(0, 1);
-    if (c.length() != 6) return sendError("kolor w formacie #rrggbb");
+    if (c.length() != 6) return sendError("color must be #rrggbb");
     scareCfg.color = strtoul(c.c_str(), nullptr, 16);
   }
   if (server.hasArg("on")) setScareEnabled(server.arg("on") == "1");
@@ -1321,14 +1322,14 @@ void handleScareDownload() {
   String url = server.arg("url");
   url.trim();
   if (!(url.startsWith("http://") || url.startsWith("https://")) || url.length() > 390)
-    return sendError("podaj adres http/https pliku MP3");
-  if (scareState == ScareState::Screaming) return sendError("poczekaj, az skonczy krzyczec");
+    return sendError("enter the http/https address of an MP3 file");
+  if (scareState == ScareState::Screaming) return sendError("wait until the scream ends");
   scareCfg.url = url;
   saveScare();
   // Drugie połączenie TLS obok strumienia https nie mieści się w pamięci wewnętrznej
   // („SSL - Memory allocation failed”), więc radio milknie na czas pobierania.
   if (url.startsWith("https://") && playing) stop();
-  if (!scare::startDownload(url)) return sendError("pobieranie juz trwa");
+  if (!scare::startDownload(url)) return sendError("a download is already running");
   sendOk();
 }
 
@@ -1418,9 +1419,9 @@ void handleWifiInfo() {
 void handleSaveWifi() {
   String ssid = server.arg("ssid");
   String pass = server.arg("pass");
-  if (ssid.isEmpty() || ssid.length() > 32) return sendError("podaj nazwe sieci (do 32 znakow)");
+  if (ssid.isEmpty() || ssid.length() > 32) return sendError("enter the network name (up to 32 characters)");
   if (pass.isEmpty() && server.arg("keep") == "1") pass = wifinet::password(ssid);
-  if (!pass.isEmpty() && (pass.length() < 8 || pass.length() > 64)) return sendError("haslo Wi-Fi ma od 8 do 64 znakow");
+  if (!pass.isEmpty() && (pass.length() < 8 || pass.length() > 64)) return sendError("a Wi-Fi password has 8 to 64 characters");
   String err;
   if (!wifinet::remember(ssid, pass, server.arg("hidden") == "1", err)) return sendError(err.c_str());
   Serial.printf("Nowa sieć Wi-Fi \"%s\", restart\n", ssid.c_str());
@@ -1431,20 +1432,20 @@ void handleSaveWifi() {
 // Stały adres albo DHCP dla zapamiętanej sieci; dla bieżącej sieci radio od razu się restartuje.
 void handleWifiIp() {
   String ssid = server.arg("ssid");
-  if (wifinet::find(ssid) < 0) return sendError("nie ma takiej sieci");
+  if (wifinet::find(ssid) < 0) return sendError("no such network");
   String ipcfg;
   if (server.arg("mode") != "dhcp") {
     String dns = server.arg("dns");
     if (dns.isEmpty()) dns = server.arg("gw");
     String cfg = server.arg("ip") + ' ' + server.arg("mask") + ' ' + server.arg("gw") + ' ' + dns;
     wifinet::IpConfig c;
-    if (!wifinet::parseIpConfig(cfg, c)) return sendError("niepoprawny zapis adresu");
+    if (!wifinet::parseIpConfig(cfg, c)) return sendError("invalid address format");
     if (const char* err = wifinet::checkIpConfig(c)) return sendError(err);
     // Adres z innej podsieci odciąłby radio od strony (zostałby tylko hotspot przez BOOT).
     IPAddress here = WiFi.localIP(), mask = WiFi.subnetMask();
     if (ssid == wifiSsid && !apMode)
       for (int i = 0; i < 4; i++)
-        if ((c.ip[i] & mask[i]) != (here[i] & mask[i])) return sendError("adres spoza obecnej sieci radia");
+        if ((c.ip[i] & mask[i]) != (here[i] & mask[i])) return sendError("address outside the radio's current network");
     ipcfg = cfg;
   }
   wifinet::setIpConfig(ssid, ipcfg);
@@ -1472,7 +1473,7 @@ void handleWifiName() {
   name.trim();
   name.toLowerCase();
   if (name.isEmpty()) name = DEFAULT_NAME;
-  if (!validDeviceName(name)) return sendError("nazwa: litery a-z, cyfry i myslnik w srodku, do 31 znakow, nie same cyfry");
+  if (!validDeviceName(name)) return sendError("name: letters a-z, digits and hyphens inside, up to 31 characters, not digits only");
   bool changed = name != deviceName;
   if (changed) {
     prefPut("host", name == DEFAULT_NAME ? String() : name);
@@ -1485,17 +1486,17 @@ void handleWifiName() {
 
 const char* resetReasonText() {
   switch (esp_reset_reason()) {
-    case ESP_RST_POWERON: return "włączenie zasilania";
-    case ESP_RST_EXT: return "przycisk RESET";
-    case ESP_RST_SW: return "restart programowy";
-    case ESP_RST_PANIC: return "błąd programu (panic)";
+    case ESP_RST_POWERON: return "power-on";
+    case ESP_RST_EXT: return "RESET button";
+    case ESP_RST_SW: return "software restart";
+    case ESP_RST_PANIC: return "program error (panic)";
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
     case ESP_RST_WDT: return "watchdog";
-    case ESP_RST_BROWNOUT: return "spadek napięcia zasilania";
+    case ESP_RST_BROWNOUT: return "supply voltage drop";
     case ESP_RST_USB: return "USB";
-    case ESP_RST_DEEPSLEEP: return "wybudzenie";
-    default: return "inny";
+    case ESP_RST_DEEPSLEEP: return "wake-up";
+    default: return "other";
   }
 }
 
@@ -1552,8 +1553,8 @@ void handleLevels() {
 // Zapomina sieć, z którą radio nie jest teraz połączone.
 void handleForgetWifi() {
   String ssid = server.arg("ssid");
-  if (ssid == wifiSsid) return sendError("tej sieci radio teraz uzywa");
-  if (!wifinet::forget(ssid)) return sendError("nie ma takiej sieci");
+  if (ssid == wifiSsid) return sendError("the radio is using this network now");
+  if (!wifinet::forget(ssid)) return sendError("no such network");
   sendOk();
 }
 
@@ -1564,7 +1565,7 @@ void sendFavicon() {
 
 void handleOtaCheck() {
   bool waitAudio = pauseForOta();
-  if (!ota::startCheck(waitAudio)) return sendError("trwa sprawdzanie albo aktualizacja");
+  if (!ota::startCheck(waitAudio)) return sendError("a check or update is already running");
   sendOk();
 }
 
@@ -1580,6 +1581,14 @@ void setupRoutes() {
   server.on("/favicon.ico", HTTP_GET, sendFavicon);
   // Ta sama strona w obu trybach; w trybie konfiguracji pokazuje tylko zakładkę Wi-Fi.
   server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", INDEX_HTML); });
+  // Słowniki tłumaczeń strony (też w trybie konfiguracji, bo strona jest ta sama).
+  for (const I18nLang& l : I18N_LANGS) {
+    const char* json = l.json;
+    server.on(String("/i18n/") + l.code + ".json", HTTP_GET, [json] {
+      server.sendHeader("Cache-Control", "no-cache");  // po aktualizacji firmware'u słownik może być inny
+      server.send_P(200, "application/json; charset=utf-8", json);
+    });
+  }
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/wifi", HTTP_GET, handleWifiInfo);
   server.on("/api/wifi", HTTP_POST, handleSaveWifi);
@@ -1622,9 +1631,9 @@ void setupRoutes() {
     server.on("/api/hw/download", HTTP_POST, handleScareDownload);
     server.on("/api/hw/upload", HTTP_POST, [] { sendScareResult(uploadResult); }, handleScareUpload);
     server.on("/api/hw/test", HTTP_POST, [] {
-      if (playing) return sendError("zatrzymaj radio");
+      if (playing) return sendError("stop the radio first");
       if (scareState == ScareState::Screaming) return sendOk();
-      if (!fireScare()) return sendError("brak pliku z dzwiekiem");
+      if (!fireScare()) return sendError("no sound file");
       sendOk();
     });
     server.on("/api/announce", HTTP_POST, [] {

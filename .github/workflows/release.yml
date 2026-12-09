@@ -80,6 +80,10 @@ jobs:
           path: ~/.arduino15
           key: arduino15-${{ runner.os }}-${{ hashFiles('radio/sketch.yaml') }}
 
+      # Każdy słownik (radio/i18n_*.h) musi mieć wszystkie klucze strony i te same zmienne.
+      - name: Tłumaczenia
+        run: python3 tools/i18n.py
+
       - name: Kompilacja
         run: arduino-cli compile --profile audio-board --output-dir build radio
 

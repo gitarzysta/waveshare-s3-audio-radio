@@ -111,8 +111,8 @@ void startHttp(HTTPClient& http, NetworkClientSecure& tls, const String& url) {
 }
 
 String httpError(HTTPClient& http, NetworkClientSecure& tls, int code) {
-  if (code > 0) return code == 404 ? String("nie ma takiego pliku w wydaniu (404)") : "serwer odpowiedział kodem " + String(code);
-  String e = "brak połączenia z GitHubem (" + http.errorToString(code) + ")";
+  if (code > 0) return code == 404 ? String("file not in the release (404)") : "server responded with code " + String(code);
+  String e = "no connection to GitHub (" + http.errorToString(code) + ")";
   char buf[80];
   if (tls.lastError(buf, sizeof(buf))) e += String(", TLS: ") + buf;
   return e;
@@ -125,7 +125,7 @@ void checkTask(void*) {
   int code = http.GET();
   std::vector<Release> list;
   if (code != HTTP_CODE_OK) {
-    error = code == 404 ? String("najnowsze wydanie na GitHubie nie ma jeszcze listy wersji (jest starsze niż aktualizacja przez sieć)")
+    error = code == 404 ? String("the latest GitHub release has no version list yet (it predates network updates)")
                         : httpError(http, tls, code);
   } else {
     String body = http.getString();
@@ -140,7 +140,7 @@ void checkTask(void*) {
       if (parseLine(line, r)) list.push_back(r);
       else Serial.printf("OTA: pomijam wiersz „%s”\n", line.c_str());
     }
-    if (list.empty()) error = "lista wersji jest pusta";
+    if (list.empty()) error = "the version list is empty";
   }
   http.end();
   releases = list;
@@ -159,9 +159,9 @@ void installTask(void*) {
   if (code != HTTP_CODE_OK) {
     error = httpError(http, tls, code);
   } else if (http.getSize() != (int)target.size) {
-    error = "plik ma inny rozmiar niż na liście wersji";
+    error = "file size differs from the version list";
   } else if (!Update.begin(target.size) || !Update.setSHA256(target.sha256.c_str())) {
-    error = String("nie da się zacząć zapisu: ") + Update.errorString();
+    error = String("cannot start writing: ") + Update.errorString();
   } else {
     NetworkClient* in = http.getStreamPtr();
     static uint8_t buf[4096];
@@ -171,16 +171,16 @@ void installTask(void*) {
       if (avail) {
         size_t n = in->readBytes(buf, min(min(avail, sizeof(buf)), target.size - written));
         if (n && Update.write(buf, n) != n) {
-          error = String("błąd zapisu: ") + Update.errorString();
+          error = String("write error: ") + Update.errorString();
           break;
         }
         written += n;
         lastData = millis();
       } else if (!http.connected()) {
-        error = "połączenie zerwane w trakcie pobierania";
+        error = "connection lost during download";
         break;
       } else if (millis() - lastData > 20000) {
-        error = "serwer przestał wysyłać dane";
+        error = "server stopped sending data";
         break;
       } else {
         vTaskDelay(pdMS_TO_TICKS(5));
@@ -189,7 +189,7 @@ void installTask(void*) {
     if (written < target.size) {
       Update.abort();
     } else if (!Update.end()) {  // sprawdza SHA-256 i obraz, ustawia partycję startową
-      error = Update.getError() == UPDATE_ERROR_SHA256 ? String("suma SHA-256 się nie zgadza") : String("zły obraz: ") + Update.errorString();
+      error = Update.getError() == UPDATE_ERROR_SHA256 ? String("SHA-256 checksum mismatch") : String("invalid image: ") + Update.errorString();
     } else {
       ok = true;
     }
@@ -214,7 +214,7 @@ void installTask(void*) {
 bool spawn(TaskFunction_t fn, const char* name) {
   // Duży stos: uzgadnianie TLS ze sprawdzaniem certyfikatu. Rdzeń 0, z dala od zadania audio.
   if (xTaskCreatePinnedToCore(fn, name, 12288, nullptr, 1, nullptr, 0) == pdPASS) return true;
-  error = "brak pamięci na zadanie";
+  error = "out of memory for the task";
   st = State::Error;
   return false;
 }
@@ -232,10 +232,10 @@ void begin() {
   if (!to.isEmpty()) {
     lastOk = to == FW_VERSION;
     int cmp = compareVersions(to, from);
-    lastResult = !lastOk  ? "Wersja " + to + " nie uruchomiła się poprawnie, radio wróciło do " + FW_VERSION + "."
-                 : cmp < 0 ? "Przywrócono starszą wersję " + to + " (była " + from + ")."
-                 : cmp > 0 ? "Zaktualizowano z " + from + " do " + to + "."
-                           : "Zmieniono wersję z " + from + " na " + to + ".";
+    lastResult = !lastOk  ? "Version " + to + " did not start correctly, the radio went back to " + FW_VERSION + "."
+                 : cmp < 0 ? "Restored older version " + to + " (was " + from + ")."
+                 : cmp > 0 ? "Updated from " + from + " to " + to + "."
+                           : "Changed version from " + from + " to " + to + ".";
     Serial.printf("OTA: %s\n", lastResult.c_str());
     // Niepotwierdzona wersja zostawia wpis: jeśli bootloader ją wycofa, poprzednia pokaże, co się stało.
     if (!pendingVerify) {
@@ -286,7 +286,7 @@ bool startInstall(const String& version, bool waitAudio, String& err) {
     err = error;
     return false;
   }
-  err = "tej wersji nie ma na liście; sprawdź wersje jeszcze raz";
+  err = "this version is not on the list; check versions again";
   return false;
 }
 

@@ -25,17 +25,17 @@ struct Writer {
     total = 0;
     failed = false;
     f = FFat.open(TMP_PATH, "w");
-    if (!f) error = "brak miejsca na FFat";
+    if (!f) error = "no space on FFat";
     return f;
   }
 
   void write(const uint8_t* data, size_t len) {
     if (failed || !f) return;
     if (total + len > MAX_SIZE) {
-      error = "plik większy niż 3 MB";
+      error = "file larger than 3 MB";
       failed = true;
     } else if (f.write(data, len) != len) {
-      error = "błąd zapisu na FFat";
+      error = "FFat write error";
       failed = true;
     }
     total += len;
@@ -44,11 +44,11 @@ struct Writer {
   bool finish() {
     if (f) f.close();
     if (!failed && total < 1024) {
-      error = "plik jest pusty albo za krótki";
+      error = "file is empty or too short";
       failed = true;
     }
     if (!failed && !looksLikeMp3()) {
-      error = "to nie jest plik MP3";
+      error = "this is not an MP3 file";
       failed = true;
     }
     if (failed) {
@@ -58,7 +58,7 @@ struct Writer {
     neutralizeXing();
     if (FFat.exists(FILE_PATH)) FFat.remove(FILE_PATH);
     if (!FFat.rename(TMP_PATH, FILE_PATH)) {
-      error = "błąd zapisu na FFat";
+      error = "FFat write error";
       return false;
     }
     size = total;
@@ -134,15 +134,15 @@ void downloadTask(void*) {
   if (https) vTaskDelay(pdMS_TO_TICKS(1500));  // zadanie audio zamyka strumień i zwalnia pamięć TLS
   bool ok = false;
   if (!(https ? http.begin(secure, dlUrl) : http.begin(plain, dlUrl))) {
-    error = "zły adres";
+    error = "invalid address";
   } else {
     int code = http.GET();
     if (code != HTTP_CODE_OK) {
-      error = code > 0 ? "serwer odpowiedział kodem " + String(code) : "brak połączenia (" + http.errorToString(code) + ")";
+      error = code > 0 ? "server responded with code " + String(code) : "no connection (" + http.errorToString(code) + ")";
       char tls[80];
       if (code < 0 && https && secure.lastError(tls, sizeof(tls))) error += String(", TLS: ") + tls;
     } else if (http.getSize() > (int)MAX_SIZE) {
-      error = "plik większy niż 3 MB";
+      error = "file larger than 3 MB";
     } else {
       Writer w;
       if (w.open()) {
@@ -150,7 +150,7 @@ void downloadTask(void*) {
         WriterStream out(w);
         int got = http.writeToStream(&out);
         if (got < 0 && !w.failed) {
-          error = "pobieranie przerwane (" + http.errorToString(got) + ")";
+          error = "download interrupted (" + http.errorToString(got) + ")";
           w.failed = true;
         }
         ok = w.finish();
@@ -178,7 +178,7 @@ bool startDownload(const String& url) {
   dlState = Download::Busy;
   // Duży stos: uzgadnianie SSL.
   if (xTaskCreatePinnedToCore(downloadTask, "scareDl", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
-    error = "brak pamięci";
+    error = "out of memory";
     dlState = Download::Error;
   }
   return true;
@@ -204,7 +204,7 @@ bool uploadFinish() {
 void uploadAbort() {
   if (uploadWriter.f) uploadWriter.f.close();
   FFat.remove(TMP_PATH);
-  error = "wgrywanie przerwane";
+  error = "upload interrupted";
   uploading = false;
 }
 

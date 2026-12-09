@@ -4,7 +4,7 @@
 
 Internet radio and other projects for the **Waveshare ESP32-S3-AUDIO-Board** (SKU 32184, sold as "AI Smart Speaker"): ESP32-S3R8, ES8311 speaker codec, ES7210 microphone array, 7 RGB LEDs, three buttons.
 
-> The web interface, code comments and docs are in Polish. Interfejs, komentarze i dokumentacja są po polsku.
+> The web interface is in English, with Polish available from the language menu. Code comments and docs are in Polish. Interfejs WWW jest po angielsku, polski do wyboru z listy języków; komentarze i dokumentacja są po polsku.
 
 ## What's inside
 
@@ -22,9 +22,9 @@ Internet radio and other projects for the **Waveshare ESP32-S3-AUDIO-Board** (SK
 
 - MP3, AAC and HLS streams (BBC, Polskie Radio), up to 99 stations with favourites, 36 preset stations
 - Station search in the [radio-browser.info](https://www.radio-browser.info/) directory (name, country, genre), with a preview in the browser and one-click adding
-- Web interface at `http://radio.local`: playback, station list, alarm, lights, Wi-Fi, status and Halloween tabs
+- Web interface at `http://radio.local` in English or Polish (language menu under the globe icon in the header): playback, station list, alarm, lights, Wi-Fi, status and Halloween tabs
 - Editable device name (Wi-Fi tab) for running several radios on one network; it sets both the `.local` address and the name your router sees, so `http://radio` often works too
-- Spoken station number (1–40) when switching, synthesized offline and built into the firmware
+- Spoken station number (1–40, in Polish) when switching, synthesized offline and built into the firmware
 - Alarm clock with NTP time, weekday schedule, LED sunrise, rising volume and a beep fallback when the stream fails
 - Sleep timer, tone control (bass / mid / treble), recently played titles
 - Clap twice to play or stop. The detector subtracts the speaker's own output, because the speaker sits on the same board as the microphones
@@ -89,6 +89,15 @@ git submodule update --init
 ```
 
 ESP-IDF fails when the project path contains a space, so the script copies the sources to `C:\esp\work\xiaozhi-esp32` and builds there.
+
+## Translating the web interface
+
+English is built into [radio/web_page.h](radio/web_page.h); every other language is a JSON dictionary in `radio/i18n_<code>.h`, served by the radio as `/i18n/<code>.json` and loaded only when that language is selected. To add a language:
+
+1. `python tools/i18n.py template > xx.json` gives every key with its English text, plus the firmware messages (`_fw`, `_fwRe`) to translate.
+2. Translate the values (keep `{placeholders}` and any HTML), then wrap the JSON in `radio/i18n_xx.h` like [radio/i18n_pl.h](radio/i18n_pl.h).
+3. Add the file to [radio/i18n.h](radio/i18n.h) and the language to `LANGS` at the top of `web_page.h`.
+4. `python tools/i18n.py` checks that every dictionary has all keys and matching placeholders (the release workflow runs it too).
 
 ## Before flashing anything
 

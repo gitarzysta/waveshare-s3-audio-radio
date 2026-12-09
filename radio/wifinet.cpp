@@ -264,13 +264,13 @@ bool empty() { return nets.empty(); }
 
 bool remember(const String& ssid, const String& pass, bool hidden, String& err) {
   if (!validText(ssid) || !validText(pass)) {
-    err = "niedozwolony znak w nazwie albo hasle";
+    err = "invalid character in name or password";
     return false;
   }
   int i = find(ssid);
   if (i < 0) {
     if ((int)nets.size() >= MAX_NETWORKS) {
-      err = "radio pamieta juz 8 sieci, usun ktoras";
+      err = "the radio already remembers 8 networks, remove one";
       return false;
     }
     Network n;
@@ -316,11 +316,11 @@ bool parseIpConfig(const String& s, IpConfig& c) {
 const char* checkIpConfig(const IpConfig& c) {
   auto u = [](const IPAddress& a) { return (uint32_t)a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3]; };
   uint32_t mask = u(c.mask), ip = u(c.ip);
-  if (mask == 0 || (~mask & (~mask + 1)) != 0) return "niepoprawna maska";
-  if ((ip & mask) != (u(c.gw) & mask)) return "brama spoza sieci tego adresu";
-  if ((ip & ~mask) == 0 || (ip & ~mask) == ~mask) return "to adres sieci albo rozgloszeniowy";
-  if (ip == u(c.gw)) return "adres taki sam jak brama";
-  if (u(c.dns) == 0) return "niepoprawny DNS";
+  if (mask == 0 || (~mask & (~mask + 1)) != 0) return "invalid mask";
+  if ((ip & mask) != (u(c.gw) & mask)) return "gateway outside this address's network";
+  if ((ip & ~mask) == 0 || (ip & ~mask) == ~mask) return "this is a network or broadcast address";
+  if (ip == u(c.gw)) return "address same as the gateway";
+  if (u(c.dns) == 0) return "invalid DNS";
   return nullptr;
 }
 
@@ -335,7 +335,7 @@ bool connect() {
   if (nets[0].channel && attempt(nets[0], nets[0].channel, nets[0].bssid, FAST_TIMEOUT_MS)) {
     int rssi = WiFi.RSSI();
     ok = true;
-    if (!roamed) choice = "ostatnio używana, " + dbm(rssi);
+    if (!roamed) choice = "last used, " + dbm(rssi);
     if (rssi < CHECK_AFTER_FAST) {
       // Słaby sygnał: może radio przeniesiono bliżej innej znanej sieci.
       int n = scanNow();
@@ -344,7 +344,7 @@ bool connect() {
         Network prev = nets[0];
         WiFi.disconnect();
         if (attempt(nets[c.index], c.channel, c.bssid, TRY_TIMEOUT_MS)) {
-          choice = nets[c.index].ssid + " zamiast " + prev.ssid + ": o " + String(c.rssi - rssi) + " dB mocniejsza";
+          choice = nets[c.index].ssid + " instead of " + prev.ssid + ": " + String(c.rssi - rssi) + " dB stronger";
           finish(c.index);
           connectTime = millis() - t0;
           WiFi.setAutoReconnect(true);
@@ -353,7 +353,7 @@ bool connect() {
         if (!attempt(prev, prev.channel, prev.bssid, FAST_TIMEOUT_MS)) ok = false;
         break;
       }
-      if (ok && !roamed) choice = "ostatnio używana, słaby sygnał " + dbm(rssi);
+      if (ok && !roamed) choice = "last used, weak signal " + dbm(rssi);
     }
     if (ok) finish(0);
   }
@@ -374,13 +374,13 @@ bool connect() {
       if (attempt(net, c.channel, hiddenTry ? nullptr : c.bssid, hiddenTry ? HIDDEN_TIMEOUT_MS : TRY_TIMEOUT_MS)) {
         int rssi = WiFi.RSSI();
         if (c.index == 0) {
-          choice = (fresh ? "nowo zapisana, " : "ostatnio używana, ") + dbm(rssi);
+          choice = (fresh ? "newly saved, " : "last used, ") + dbm(rssi);
         } else {
           int topRssi = lastRssi(nets[0].ssid);
-          choice = net.ssid + (topRssi ? " zamiast " + nets[0].ssid + ": " + dbm(rssi) + " wobec " + dbm(topRssi)
-                                       : ", " + dbm(rssi) + " (" + nets[0].ssid + " poza zasięgiem)");
+          choice = net.ssid + (topRssi ? " instead of " + nets[0].ssid + ": " + dbm(rssi) + " vs " + dbm(topRssi)
+                                       : ", " + dbm(rssi) + " (" + nets[0].ssid + " out of range)");
         }
-        if (rssi < POOR_RSSI) choice += "; bardzo słaby sygnał";
+        if (rssi < POOR_RSSI) choice += "; very weak signal";
         finish(c.index);
         ok = true;
         break;
@@ -457,8 +457,8 @@ bool tick(bool playing, bool trouble) {
     for (const Candidate& c : candidates(n)) {
       Network& net = nets[c.index];
       if (net.ssid == connected || c.rssi == 0 || c.rssi < POOR_RSSI || c.rssi < avg + ROAM_GAIN_DB) continue;
-      String reason = net.ssid + " zamiast " + connected + ": " + dbm(c.rssi) + " wobec średnio " + dbm(avg) +
-                      (playing ? ", strumień się rwał" : "");
+      String reason = net.ssid + " instead of " + connected + ": " + dbm(c.rssi) + " vs average " + dbm(avg) +
+                      (playing ? ", stream was dropping" : "");
       Serial.printf("Wi-Fi: przechodzę na %s\n", reason.c_str());
       memcpy(net.bssid, c.bssid, 6);
       net.channel = c.channel;
