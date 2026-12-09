@@ -4,7 +4,9 @@
 // Strefa czasowa: nazwa IANA (np. Europe/Warsaw) w Preferences "tz", reguła POSIX z tabeli
 // timezones.h (generuje ją tools/gen_timezones.py). Tryb automatyczny pyta po połączeniu z Wi-Fi
 // usługę geolokalizacji po adresie IP (ip-api.com, zwykłe HTTP, bez drugiego połączenia TLS obok
-// strumienia) i ustawia strefę, jeśli jest inna niż zapisana.
+// strumienia) i ustawia strefę, jeśli jest inna niż zapisana. Domyślnie wyłączony: bez zgody
+// użytkownika radio nie ujawnia usłudze z zewnątrz swojego adresu IP, a zła lokalizacja (VPN, brama
+// operatora komórkowego) nie przestawia po cichu budzika.
 namespace tz {
 
 constexpr const char* DEFAULT_NAME = "Europe/Warsaw";

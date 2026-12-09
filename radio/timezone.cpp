@@ -19,7 +19,7 @@ constexpr uint8_t DETECT_TRIES = 3;
 
 String zoneName;
 String zoneRule;
-bool autoOn = true;
+bool autoOn = false;
 
 volatile Detect detectState = Detect::Idle;
 char detected[48];         // nazwa z usługi, zapisuje zadanie wykrywania
@@ -100,7 +100,7 @@ void begin() {
   Preferences p;
   p.begin("tz", true);
   String saved = p.getString("name", DEFAULT_NAME);
-  autoOn = p.getBool("auto", true);
+  autoOn = p.getBool("auto", false);  // wykrywanie włącza użytkownik w karcie „Strefa czasowa”
   p.end();
   if (!lookup(saved, zoneRule, zoneName)) lookup(DEFAULT_NAME, zoneRule, zoneName);
   apply();

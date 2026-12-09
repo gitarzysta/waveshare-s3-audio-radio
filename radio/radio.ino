@@ -1469,13 +1469,13 @@ bool validDeviceName(const String& name) {
   return letter;
 }
 
-// Pusta nazwa = domyślna. W hotspocie bez restartu: nazwa zadziała przy łączeniu z siecią.
 void handleTimezone() {
   String error;
   if (!tz::set(server.arg("name"), server.arg("auto") == "1", error)) return sendError(error.c_str());
   server.send(200, "application/json", tz::json());
 }
 
+// Pusta nazwa = domyślna. W hotspocie bez restartu: nazwa zadziała przy łączeniu z siecią.
 void handleWifiName() {
   String name = server.arg("name");
   name.trim();
