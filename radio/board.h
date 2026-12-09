@@ -18,9 +18,13 @@ constexpr int BOOT_BUTTON = 0;
 constexpr int LED_PIN = 38;
 constexpr int LED_COUNT = 7;
 
-// Pomiar baterii: dzielnik 200k/100k (ADC widzi 1/3 napięcia) na GPIO1. Fabrycznie NIE jest
-// podłączony — trzeba wlutować zworkę 0R przy GPIO1 (BAT_ADC), a kamera przestaje wtedy działać.
-// Po przelutowaniu ustaw na true.
+// Pomiar baterii: dzielnik R2 200k / R11 100k (ADC widzi 1/3 napięcia) za wyłącznikiem baterii,
+// więc przy wyłączonym pokazuje zero. Fabrycznie NIE jest podłączony do procesora. Sygnał BAT_ADC
+// idzie przez dwa trzypolowe rezystory 0R (pole 1 wspólne, fabrycznie wlutowane na pola 1–2):
+//   R53: 1 = GPIO1, 2 = CAM_HREF, 3 = linia do R78;  R78: 1 = BAT_ADC, 2 = linia do R53, 3 = GPIO6.
+// Pomiar na GPIO1 (tak radzi Waveshare): przełożyć R53 na pola 1–3, kamera traci HREF i nie działa.
+// Pomiar na GPIO6: przełożyć R78 na pola 1–3 i ustawić pin 6; kamera działa, ale GPIO6 to LCD_SDA3
+// ekranu QSPI. Po przelutowaniu ustaw BATTERY_ADC_ENABLED na true (i pin).
 constexpr bool BATTERY_ADC_ENABLED = false;
 constexpr int BATTERY_ADC_PIN = 1;
 

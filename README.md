@@ -101,7 +101,7 @@ Things worth knowing about this board that the schematics don't make obvious:
 - The speaker amplifier is enabled by bit 0 of port 1 on the TCA9555 expander (I2C 0x20). Buttons Key1–Key3 are bits 1–3 of the same port, active low.
 - The 7 WS2812 LEDs on GPIO38 use RGB order (`NEO_RGB`), not the usual GRB. xiaozhi assumes 6.
 - ES7210 MIC3 is a loopback of the speaker (AEC reference), not a microphone.
-- Battery voltage measurement needs a 0 Ω jumper soldered on GPIO1, which disables the camera.
+- Battery voltage measurement is not connected from the factory. Per the schematic (v1.1), move the 0 Ω resistor in the three-pad R53 from pads 1–2 to 1–3 to route the divider to GPIO1, which disables the camera. Alternatively move R78 to pads 1–3 to use GPIO6, which keeps the camera but conflicts with a QSPI display.
 
 More hardware details and library workarounds (ESP32-audioI2S 4.0.0 bugs with short Ogg and MP3 files) are in [CLAUDE.md](CLAUDE.md).
 
