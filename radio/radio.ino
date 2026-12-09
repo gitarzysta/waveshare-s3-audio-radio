@@ -32,6 +32,8 @@
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <esp_core_dump.h>
+#include <esp_flash.h>
 #include <esp_mac.h>
 #include <time.h>
 #include <vector>
@@ -1510,6 +1512,42 @@ long stackFree(const char* task) {
   return h ? (long)uxTaskGetStackHighWaterMark(h) : -1L;
 }
 
+// Ostatni błąd programu z partycji coredump (rdzeń zapisuje ją przy panic): zadanie, PC i ślad
+// wywołań; adresy rozkodowuje xtensa-esp32s3-elf-addr2line -pfiaC -e radio.ino.elf z tej samej wersji.
+// Zapis przetrwa wgranie nowego firmware'u, więc pokazuje też błąd poprzedniej wersji.
+String crashJson() {
+  esp_core_dump_summary_t sum;
+  if (esp_core_dump_image_check() != ESP_OK || esp_core_dump_get_summary(&sum) != ESP_OK) return ",\"crash\":null";
+  char hex[12];
+  String bt;
+  for (uint32_t i = 0; i < sum.exc_bt_info.depth && i < 16; i++) {
+    snprintf(hex, sizeof(hex), "%s0x%08lx", i ? " " : "", (unsigned long)sum.exc_bt_info.bt[i]);
+    bt += hex;
+  }
+  char head[96];
+  snprintf(head, sizeof(head), "\"pc\":\"0x%08lx\",\"cause\":%lu,\"vaddr\":\"0x%08lx\"", (unsigned long)sum.exc_pc,
+           (unsigned long)sum.ex_info.exc_cause, (unsigned long)sum.ex_info.exc_vaddr);
+  sum.exc_task[sizeof(sum.exc_task) - 1] = 0;
+  return String(",\"crash\":{") + head + jsonField("task", sum.exc_task) + jsonField("bt", bt) +
+         ",\"corrupt\":" + (sum.exc_bt_info.corrupted ? "true" : "false") + "}";
+}
+
+// Cały zapis coredump (ELF) do analizy: esp-coredump info_corefile -c coredump.bin -t raw radio.ino.elf
+void handleCoredump() {
+  size_t addr = 0, size = 0;
+  if (esp_core_dump_image_check() != ESP_OK || esp_core_dump_image_get(&addr, &size) != ESP_OK || !size)
+    return sendError("brak zapisu bledu");
+  server.setContentLength(size);
+  server.sendHeader("Content-Disposition", "attachment; filename=coredump.bin");
+  server.send(200, "application/octet-stream", "");
+  uint8_t buf[1024];
+  for (size_t off = 0; off < size; off += sizeof(buf)) {
+    size_t n = min(sizeof(buf), size - off);
+    if (esp_flash_read(nullptr, buf, addr + off, n) != ESP_OK) break;
+    server.sendContent((const char*)buf, n);
+  }
+}
+
 void handleDiag() {
   StreamStats st = streamStats;
   uint8_t mac[6];
@@ -1543,7 +1581,7 @@ void handleDiag() {
           jsonField("audioGap", audioGap.value()) + jsonField("audioLoop", audioLoopTime.value()) +
           jsonField("mainLoop", mainLoopTime.value()) + jsonField("web", webTime.value()) +
           jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) +
-          jsonField("decStack", stackFree("PeriodicTask")) + jsonField("audioStack", stackFree("audio")) + "}}";
+          jsonField("decStack", stackFree("PeriodicTask")) + jsonField("audioStack", stackFree("audio")) + "}" + crashJson() + "}";
   server.send(200, "application/json", json);
 }
 
@@ -1608,6 +1646,7 @@ void setupRoutes() {
   } else {
     server.on("/api/status", HTTP_GET, handleStatus);
     server.on("/api/diag", HTTP_GET, handleDiag);
+    server.on("/api/coredump", HTTP_GET, handleCoredump);
     server.on("/api/levels", HTTP_GET, handleLevels);
     server.on("/api/stations", HTTP_GET, handleStations);
     server.on("/api/play", HTTP_POST, handlePlay);

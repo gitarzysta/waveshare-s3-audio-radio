@@ -1086,6 +1086,7 @@ async function diag(){
   tableRows('dPerf',[['Zadanie audio',`najdłuższa przerwa ${ms(Y.audioGap)}, przestoje > 40 ms: ${Y.stalls}`],
     ['Dekodowanie',`najdłużej ${ms(Y.audioLoop)} na raz`],['Słaby strumień',`${Y.slow} razy`],
     ['Strona i przyciski',`najdłuższy obieg ${ms(Y.mainLoop)}`],
+    ['Ostatni błąd programu',d.crash?`zadanie ${d.crash.task}, PC ${d.crash.pc}, przyczyna ${d.crash.cause}`+(d.crash.corrupt?' (ślad uszkodzony)':'')+` — ślad: ${d.crash.bt} (pełny zapis: /api/coredump)`:'brak zapisu'],
     ['Zapas stosu',`dekodowanie ${Y.decStack} B, sieć ${Y.audioStack} B (najmniej od startu)`]]);
   tableRows('dSys',[['Czas pracy',dur(Y.uptime)],['Ostatni restart',Y.reset],['Temperatura układu',`${Y.temp.toFixed(0)} °C`],
     ['RAM wolny',`${kb(Y.heap)} (najmniej ${kb(Y.heapMin)})`],['PSRAM wolny',`${kb(Y.psram)} z ${kb(Y.psramSize)}`],
