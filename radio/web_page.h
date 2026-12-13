@@ -170,7 +170,7 @@ const DICT=LANG==='en'?null:Promise.race([fetch(`/i18n/${LANG}.json`).then(r=>r.
 if(DICT)document.documentElement.classList.add('i18n');
 </script></head><body>
 <header class="hero" id="hero">
-<svg id="heroSvg" viewBox="0 0 560 172" role="img" aria-label="Smart spiker radio drawing">
+<svg id="heroSvg" viewBox="0 0 560 172" role="img" aria-label="Smart speaker radio drawing">
   <defs>
     <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c2531a"/><stop offset=".55" stop-color="#93360f"/><stop offset="1" stop-color="#5f2109"/></linearGradient>
     <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#a16207"/></linearGradient>
@@ -243,7 +243,7 @@ if(DICT)document.documentElement.classList.add('i18n');
   <path id="knobSt" d="M266 135v-7" stroke="#451a03" stroke-width="2" stroke-linecap="round"/>
   <circle cx="380" cy="135" r="9.5" fill="url(#brass)" stroke="#713f12"/>
   <path id="knobVol" d="M380 135v-7" stroke="#451a03" stroke-width="2" stroke-linecap="round"/>
-  <text x="323" y="138" text-anchor="middle" font-family="system-ui,sans-serif" font-size="8" font-weight="700" letter-spacing="1.6" fill="#e7b35a">SMART SPIKER</text>
+  <text x="323" y="137.6" text-anchor="middle" font-family="system-ui,sans-serif" font-size="7" font-weight="700" letter-spacing="1.1" fill="#e7b35a" data-i="hero.brand">SMART SPEAKER</text>
 
   <!-- nutki, gdy gra -->
   <g fill="#fcd34d">
