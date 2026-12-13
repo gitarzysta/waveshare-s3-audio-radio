@@ -69,7 +69,7 @@ void save() {
   p.end();
 }
 
-void detectTask(void*) {
+void runDetect() {
   HTTPClient http;
   WiFiClient client;
   http.setConnectTimeout(5000);
@@ -91,6 +91,13 @@ void detectTask(void*) {
     snprintf(detected, sizeof(detected), code == HTTP_CODE_OK ? "bad response" : "HTTP %d", code);
     detectState = Detect::Failed;
   }
+}
+
+// vTaskDelete() nie wraca, więc obiekty lokalne zadania (HTTPClient, NetworkClientSecure, String)
+// nigdy by się nie zwolniły: każde uruchomienie gubiło kilka KB sterty. Dlatego praca jest
+// w osobnej funkcji, a zadanie tylko ją woła.
+void detectTask(void*) {
+  runDetect();
   vTaskDelete(nullptr);
 }
 

@@ -122,7 +122,7 @@ struct WriterStream : Stream {
 
 Writer uploadWriter;
 
-void downloadTask(void*) {
+void runDownload() {
   HTTPClient http;
   NetworkClientSecure secure;
   NetworkClient plain;
@@ -160,6 +160,13 @@ void downloadTask(void*) {
   }
   Serial.printf("Plik Halloween: %s\n", ok ? "pobrany" : error.c_str());
   dlState = ok ? Download::Ok : Download::Error;
+}
+
+// vTaskDelete() nie wraca, więc obiekty lokalne zadania (HTTPClient, NetworkClientSecure, String)
+// nigdy by się nie zwolniły: każde uruchomienie gubiło kilka KB sterty. Dlatego praca jest
+// w osobnej funkcji, a zadanie tylko ją woła.
+void downloadTask(void*) {
+  runDownload();
   vTaskDelete(nullptr);
 }
 

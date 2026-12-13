@@ -157,7 +157,7 @@ bool parseLine(const String& line, Lang& l) {
   return l.url.startsWith(String(ota::REPO_URL) + "/releases/download/") && l.url.length() < 200;
 }
 
-void checkTask(void*) {
+void runCheck() {
   HTTPClient http;
   NetworkClientSecure tls;
   startHttp(http, tls, String(ota::REPO_URL) + "/releases/latest/download/numbers.tsv");
@@ -183,6 +183,13 @@ void checkTask(void*) {
   list = found;
   Serial.printf("Numbers: %s\n", found.empty() ? ("brak listy: " + error).c_str() : (String(found.size()) + " języków").c_str());
   st = State::Checked;  // lista może być pusta; strona pokaże błąd obok wkompilowanego języka
+}
+
+// vTaskDelete() nie wraca, więc obiekty lokalne zadania (HTTPClient, NetworkClientSecure, String)
+// nigdy by się nie zwolniły: każde uruchomienie gubiło kilka KB sterty. Dlatego praca jest
+// w osobnej funkcji, a zadanie tylko ją woła.
+void checkTask(void*) {
+  runCheck();
   vTaskDelete(nullptr);
 }
 
@@ -257,7 +264,7 @@ bool explodePack(const String& tmp, const String& lang) {
   return writeMeta(d, n, ms);
 }
 
-void downloadTask(void*) {
+void runDownload() {
   HTTPClient http;
   NetworkClientSecure tls;
   String lang(dlLang);
@@ -286,6 +293,11 @@ void downloadTask(void*) {
   http.end();
   Serial.printf("Numbers: %s %s\n", lang.c_str(), ok ? "gotowe" : ("nieudane: " + error).c_str());
   st = ok ? State::Checked : State::Error;
+}
+
+// Jak wyżej: praca w osobnej funkcji, żeby obiekty lokalne zwolniły się przed vTaskDelete().
+void downloadTask(void*) {
+  runDownload();
   vTaskDelete(nullptr);
 }
 

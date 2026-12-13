@@ -118,7 +118,7 @@ String httpError(HTTPClient& http, NetworkClientSecure& tls, int code) {
   return e;
 }
 
-void checkTask(void*) {
+void runCheck() {
   HTTPClient http;
   NetworkClientSecure tls;
   startHttp(http, tls, String(REPO_URL) + "/releases/latest/download/versions.tsv");
@@ -146,10 +146,17 @@ void checkTask(void*) {
   releases = list;
   Serial.printf("OTA: %s\n", list.empty() ? error.c_str() : (String(list.size()) + " wersji, najnowsza " + list[0].version).c_str());
   st = list.empty() ? State::Error : State::Checked;
+}
+
+// vTaskDelete() nie wraca, więc obiekty lokalne zadania (HTTPClient, NetworkClientSecure, String)
+// nigdy by się nie zwolniły: każde uruchomienie gubiło kilka KB sterty. Dlatego praca jest
+// w osobnej funkcji, a zadanie tylko ją woła.
+void checkTask(void*) {
+  runCheck();
   vTaskDelete(nullptr);
 }
 
-void installTask(void*) {
+void runInstall() {
   HTTPClient http;
   NetworkClientSecure tls;
   Serial.printf("OTA: instaluję %s z %s\n", target.version.c_str(), target.url.c_str());
@@ -208,6 +215,11 @@ void installTask(void*) {
   }
   Serial.printf("OTA: nieudane: %s\n", error.c_str());
   st = State::Error;
+}
+
+// Jak wyżej: praca w osobnej funkcji, żeby obiekty lokalne zwolniły się przed vTaskDelete().
+void installTask(void*) {
+  runInstall();
   vTaskDelete(nullptr);
 }
 
