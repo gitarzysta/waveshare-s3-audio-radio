@@ -1,6 +1,9 @@
 # arduino-cli: wersje rdzenia i bibliotek przypięte w profilu, żeby build był powtarzalny.
 #   arduino-cli compile --profile audio-board radio
 #   arduino-cli upload  --profile audio-board radio
+# Build ESP-IDF (idf/) powtarza te wersje: rdzeń w idf/main/idf_component.yml, biblioteki
+# w idf/components/*/CMakeLists.txt, ustawienia rdzenia w idf/sdkconfig.defaults. Zmieniając
+# wersję tutaj, zmień ją też tam (pilnuje tego workflow „Build ESP-IDF”).
 profiles:
   audio-board:
     notes: Waveshare ESP32-S3-AUDIO-Board (ESP32-S3R8, 16 MB flash, 8 MB OPI PSRAM)
