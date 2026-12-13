@@ -1,14 +1,15 @@
 # Runs scripts/build-radio-idf.ps1 on Windows from a checkout whose path has a space, which is
 # the case the script exists for. Installing ESP-IDF takes most of the 17 minutes, so this runs
-# only when the script or this file changes, or when started by hand (Run workflow); every other
-# change is built by idf-build.yml on Linux.
+# only when the script, tools/ino2cpp.py (CMake runs it under the Windows Python) or this file
+# changes, or when started by hand (Run workflow); every other change is built by idf-build.yml
+# on Linux.
 name: Build ESP-IDF (Windows script)
 
 on:
   push:
-    paths: ['scripts/build-radio-idf.ps1', '.github/workflows/idf-build-windows.yml']
+    paths: ['scripts/build-radio-idf.ps1', 'tools/ino2cpp.py', '.github/workflows/idf-build-windows.yml']
   pull_request:
-    paths: ['scripts/build-radio-idf.ps1', '.github/workflows/idf-build-windows.yml']
+    paths: ['scripts/build-radio-idf.ps1', 'tools/ino2cpp.py', '.github/workflows/idf-build-windows.yml']
   workflow_dispatch:
 
 permissions:
