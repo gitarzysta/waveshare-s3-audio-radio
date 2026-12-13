@@ -105,7 +105,7 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "ap.none":"Wybierz sieć Wi-Fi, z którą radio ma się łączyć.",
 "ap.back":"Gdy przez 5 minut nikt nie będzie połączony z hotspotem, radio samo wróci do zapamiętanych sieci.",
 "ap.cancelled":"Radio wraca do zapamiętanych sieci. Połącz telefon z domową siecią i za chwilę otwórz {url}.",
-"hero.setup":"USTAW WI-FI","hero.weak":"… SŁABY STRUMIEŃ","hero.conn":"ŁĄCZENIE…","hero.play":"▶ GRA · VOL {v}",
+"hero.brand":"SMART SPIKER","hero.setup":"USTAW WI-FI","hero.weak":"… SŁABY STRUMIEŃ","hero.conn":"ŁĄCZENIE…","hero.play":"▶ GRA · VOL {v}",
 "wifi.conn":"Połączenie","wifi.ip":"Adres IP","wifi.dhcp":"Automatycznie (DHCP)","wifi.static":"Stały adres",
 "wifi.mask":"Maska","wifi.gw":"Brama","wifi.dns.ph":"jak brama","wifi.ipSave":"Zapisz i połącz ponownie",
 "wifi.saved":"Zapamiętane sieci",
