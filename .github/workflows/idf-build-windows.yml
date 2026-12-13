@@ -1,0 +1,35 @@
+# Runs scripts/build-radio-idf.ps1 on Windows from a checkout whose path has a space, which is
+# the case the script exists for. Installing ESP-IDF takes most of the 17 minutes, so this runs
+# only when the script or this file changes, or when started by hand (Run workflow); every other
+# change is built by idf-build.yml on Linux.
+name: Build ESP-IDF (Windows script)
+
+on:
+  push:
+    paths: ['scripts/build-radio-idf.ps1', '.github/workflows/idf-build-windows.yml']
+  pull_request:
+    paths: ['scripts/build-radio-idf.ps1', '.github/workflows/idf-build-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: 'Smart spiker'
+      # The way a workstation is set up: a clone of the release and its own installer.
+      - name: Install ESP-IDF
+        shell: pwsh
+        run: |
+          git clone --quiet --depth 1 --branch v5.5.5 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git C:\esp\esp-idf-v5.5.5
+          C:\esp\esp-idf-v5.5.5\install.ps1 esp32s3
+      - name: Build
+        shell: pwsh
+        run: |
+          & ".\Smart spiker\scripts\build-radio-idf.ps1" -IdfPath "C:\esp\esp-idf-v5.5.5" -WorkDir "C:\esp\work\radio-idf"
+          Get-Item ".\Smart spiker\firmware\radio-idf-app.bin"
