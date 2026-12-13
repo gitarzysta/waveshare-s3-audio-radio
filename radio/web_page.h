@@ -461,7 +461,7 @@ if(DICT)document.documentElement.classList.add('i18n');
       <p class="muted" id="passHint" hidden></p>
       <label class="row"><input type="checkbox" id="hiddenIn"> <span data-i="wifi.hidden">Hidden network (does not broadcast its name)</span></label>
       <button class="primary" data-i="wifi.saveJoin">Save and connect</button>
-      <p class="muted" data-i="wifi.join.info">The radio will restart and try this network first. If it does not answer, it connects to another saved one. Type a hidden network in by hand and tick the box above: the radio will try it even when it cannot see it.</p>
+      <p class="muted" id="joinInfo" data-i="wifi.join.info">The radio will restart and try this network first. If it does not answer, it connects to another saved one. Type a hidden network in by hand and tick the box above: the radio will try it even when it cannot see it.</p>
     </form>
   </div>
   <div class="card">
@@ -475,6 +475,7 @@ if(DICT)document.documentElement.classList.add('i18n');
   <div class="card" id="wifiDone" hidden>
     <h2 data-i="wifi.done">Saved</h2>
     <p id="doneMsg"></p>
+    <p id="joinBox" hidden><a id="joinLink" style="font-size:1.3em;font-weight:600"></a></p>
   </div>
 </section>
 
@@ -1084,6 +1085,7 @@ function renderWifi(){
   const R={button:T('ap.button','Setup mode was started by holding BOOT. Saved networks are kept: you can add a new one or go back without changes (holding BOOT again does the same).'),
     failed:T('ap.failed','The radio could not connect to {list}. Check the router or choose another network.',{list}),
     none:T('ap.none','Choose the Wi-Fi network the radio should connect to.')};
+  if(wifi.ap)$('joinInfo').textContent=T('wifi.join.infoAp','The radio tries this network right away, with the hotspot still on, and shows here whether it worked and what address it got. Type a hidden network in by hand and tick the box above.');
   $('apReason').textContent=(R[wifi.reason]||'')+(wifi.saved.length?' '+T('ap.back','If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.'):'');
   $('apCancel').hidden=!wifi.saved.length;
   passHint();
@@ -1139,6 +1141,29 @@ function wifiDone(msg,reload,newIp,newName){
   }catch(e){}},2000)},6000);
 }
 
+// Hotspot: radio łączy się z wybraną siecią, a hotspot zostaje, aż strona pokaże wynik i adres radia
+// w nowej sieci. Dotknięcie adresu zamyka hotspot od razu (inaczej radio zamyka go samo po 2 minutach).
+function joinWatch(ssid){
+  $('joinBox').hidden=true;
+  wifiDone(T('wifi.join.wait','The radio is connecting to the network {net}. This takes up to 20 seconds; stay connected to the hotspot.',{net:Q(ssid)}));
+  const t=setInterval(async()=>{
+    let j;try{j=(await (await fetch('/api/wifi',{cache:'no-store'})).json()).join}catch(e){return}
+    if(!j||j.state==='connecting')return;
+    clearInterval(t);
+    if(j.state!=='connected'){
+      $('doneMsg').textContent=T('wifi.join.fail','The radio did not connect to the network {net}: {err}. The hotspot stays on, so you can try again.',{net:Q(ssid),err:fw(j.error)});
+      return;
+    }
+    const a=$('joinLink');a.href=`http://${j.ip}/`;a.textContent=`http://${j.ip}`;$('joinBox').hidden=false;
+    $('doneMsg').textContent=T('wifi.join.ok','The radio is connected to the network {net}. Tap its address below: the hotspot closes at once, your phone returns to your own network and the radio opens. If you do not tap it, the hotspot closes by itself after 2 minutes. {url} may work too.',{net:Q(ssid),url:localUrl()});
+    a.onclick=e=>{
+      e.preventDefault();a.onclick=e=>e.preventDefault();
+      post('/api/wifi/finish').catch(()=>{});
+      wifiDone(T('wifi.join.switch','The hotspot is closing. Once your phone is back on the network {net}, this page opens the radio at {ip} by itself.',{net:Q(ssid),ip:j.ip}),true,j.ip,j.ip);
+    };
+  },1000);
+}
+
 function renderIp(){
   const cur=wifi.saved.find(s=>s.ssid===wifi.connected);
   if(!cur)return;
@@ -1188,7 +1213,7 @@ $('wifiForm').onsubmit=async e=>{
   }
   const r=await (await post('/api/wifi',d)).json();
   if(r.error){alert(failMsg('err.notSaved','Not saved: {err}',r.error));return}
-  if(apMode)wifiDone(T('wifi.done.ap','The radio is connecting to the network {net}. Connect your phone to the same network and open {url}.',{net:Q(ssid),url:localUrl()}));
+  if(apMode)joinWatch(ssid);
   else wifiDone(T('wifi.done.sta','The radio is restarting and connecting to the network {net}. This page refreshes by itself when the radio is back (up to about 40 s). If your phone is on a different network, switch it and open {url}.',
     {net:Q(ssid),url:localUrl()}),true);
 };
