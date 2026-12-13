@@ -157,7 +157,7 @@ bool parseLine(const String& line, Lang& l) {
   return l.url.startsWith(String(ota::REPO_URL) + "/releases/download/") && l.url.length() < 200;
 }
 
-void runCheck() {
+State runCheck() {
   HTTPClient http;
   NetworkClientSecure tls;
   startHttp(http, tls, String(ota::REPO_URL) + "/releases/latest/download/numbers.tsv");
@@ -182,14 +182,15 @@ void runCheck() {
   http.end();
   list = found;
   Serial.printf("Numbers: %s\n", found.empty() ? ("brak listy: " + error).c_str() : (String(found.size()) + " języków").c_str());
-  st = State::Checked;  // lista może być pusta; strona pokaże błąd obok wkompilowanego języka
+  return State::Checked;  // lista może być pusta; strona pokaże błąd obok wkompilowanego języka
 }
 
 // vTaskDelete() nie wraca, więc obiekty lokalne zadania (HTTPClient, NetworkClientSecure, String)
 // nigdy by się nie zwolniły: każde uruchomienie gubiło kilka KB sterty. Dlatego praca jest
-// w osobnej funkcji, a zadanie tylko ją woła.
+// w osobnej funkcji, a zadanie tylko ją woła. Stan ustawia dopiero zadanie, po jej powrocie:
+// radio wznawia granie na zmianę stanu, a pamięć połączenia TLS ma być już wtedy wolna.
 void checkTask(void*) {
-  runCheck();
+  st = runCheck();
   vTaskDelete(nullptr);
 }
 
@@ -264,7 +265,7 @@ bool explodePack(const String& tmp, const String& lang) {
   return writeMeta(d, n, ms);
 }
 
-void runDownload() {
+State runDownload() {
   HTTPClient http;
   NetworkClientSecure tls;
   String lang(dlLang);
@@ -292,12 +293,12 @@ void runDownload() {
   FFat.remove(tmp);
   http.end();
   Serial.printf("Numbers: %s %s\n", lang.c_str(), ok ? "gotowe" : ("nieudane: " + error).c_str());
-  st = ok ? State::Checked : State::Error;
+  return ok ? State::Checked : State::Error;
 }
 
-// Jak wyżej: praca w osobnej funkcji, żeby obiekty lokalne zwolniły się przed vTaskDelete().
+// Jak wyżej: praca w osobnej funkcji, stan po jej powrocie.
 void downloadTask(void*) {
-  runDownload();
+  st = runDownload();
   vTaskDelete(nullptr);
 }
 

@@ -118,7 +118,7 @@ String httpError(HTTPClient& http, NetworkClientSecure& tls, int code) {
   return e;
 }
 
-void runCheck() {
+State runCheck() {
   HTTPClient http;
   NetworkClientSecure tls;
   startHttp(http, tls, String(REPO_URL) + "/releases/latest/download/versions.tsv");
@@ -145,18 +145,19 @@ void runCheck() {
   http.end();
   releases = list;
   Serial.printf("OTA: %s\n", list.empty() ? error.c_str() : (String(list.size()) + " wersji, najnowsza " + list[0].version).c_str());
-  st = list.empty() ? State::Error : State::Checked;
+  return list.empty() ? State::Error : State::Checked;
 }
 
 // vTaskDelete() nie wraca, więc obiekty lokalne zadania (HTTPClient, NetworkClientSecure, String)
 // nigdy by się nie zwolniły: każde uruchomienie gubiło kilka KB sterty. Dlatego praca jest
-// w osobnej funkcji, a zadanie tylko ją woła.
+// w osobnej funkcji, a zadanie tylko ją woła. Stan ustawia dopiero zadanie, po jej powrocie:
+// radio wznawia granie na zmianę stanu, a pamięć połączenia TLS ma być już wtedy wolna.
 void checkTask(void*) {
-  runCheck();
+  st = runCheck();
   vTaskDelete(nullptr);
 }
 
-void runInstall() {
+State runInstall() {
   HTTPClient http;
   NetworkClientSecure tls;
   Serial.printf("OTA: instaluję %s z %s\n", target.version.c_str(), target.url.c_str());
@@ -214,12 +215,12 @@ void runInstall() {
     ESP.restart();
   }
   Serial.printf("OTA: nieudane: %s\n", error.c_str());
-  st = State::Error;
+  return State::Error;
 }
 
-// Jak wyżej: praca w osobnej funkcji, żeby obiekty lokalne zwolniły się przed vTaskDelete().
+// Jak wyżej: praca w osobnej funkcji, stan po jej powrocie.
 void installTask(void*) {
-  runInstall();
+  st = runInstall();
   vTaskDelete(nullptr);
 }
 
