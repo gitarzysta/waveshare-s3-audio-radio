@@ -1,0 +1,53 @@
+# Builds the ESP-IDF variant of the radio (idf/) so that it does not rot: nothing is released
+# from here. Linux in Espressif's container, and Windows through scripts/build-radio-idf.ps1
+# from a checkout whose path has a space, which is the case the script exists for.
+#
+# When the core or a library is bumped in radio/sketch.yaml, idf/main/idf_component.yml,
+# idf/components/*/CMakeLists.txt and the core's values in idf/sdkconfig.defaults follow.
+name: Build ESP-IDF
+
+on:
+  push:
+    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', 'scripts/build-radio-idf.ps1', '.github/workflows/idf-build.yml']
+  pull_request:
+    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', 'scripts/build-radio-idf.ps1', '.github/workflows/idf-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version comes from the last release tag
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . $IDF_PATH/export.sh
+          idf.py -C idf build
+          ls -l idf/build/radio.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radio-idf-linux
+          path: idf/build/radio.bin
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          path: 'Smart spiker'
+      - uses: espressif/install-esp-idf-action@v1
+        with:
+          version: 'v5.5.5'
+      - name: Build
+        shell: pwsh
+        run: |
+          & ".\Smart spiker\scripts\build-radio-idf.ps1" -WorkDir "C:\esp\work\radio-idf"
+          Get-Item ".\Smart spiker\firmware\radio-idf-app.bin"

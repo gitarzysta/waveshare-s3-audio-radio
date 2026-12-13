@@ -1595,8 +1595,20 @@ void sendFavicon() {
   server.send_P(200, "image/svg+xml", FAVICON_SVG);
 }
 
+// Samo sprawdzenie (lista wersji, lista języków) to drugie połączenie TLS obok strumienia. W buildzie
+// arduino-cli nie mieści się ono w pamięci, więc radio milknie; w buildzie ESP-IDF (idf/) bufory TLS
+// są w PSRAM i radio gra dalej. Pobieranie i instalacja zatrzymują radio w obu buildach, bo zapis
+// flasha i tak przerywa dźwięk.
+bool pauseForCheck() {
+#ifdef RADIO_IDF_BUILD
+  return false;
+#else
+  return pauseForOta();
+#endif
+}
+
 void handleOtaCheck() {
-  bool waitAudio = pauseForOta();
+  bool waitAudio = pauseForCheck();
   if (!ota::startCheck(waitAudio)) return sendError("a check or update is already running");
   sendOk();
 }
@@ -1609,7 +1621,7 @@ void handleOtaInstall() {
 }
 
 void handleNumbersCheck() {
-  bool waitAudio = pauseForOta();  // drugie TLS nie mieści się obok strumienia
+  bool waitAudio = pauseForCheck();
   if (!numbers::startCheck(waitAudio)) return sendError("a check or download is already running");
   sendOk();
 }

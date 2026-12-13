@@ -99,6 +99,9 @@ CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
 # live in PSRAM.
 CONFIG_LWIP_TCP_WND_DEFAULT=65535
 CONFIG_LWIP_TCP_RECVMBOX_SIZE=64
+# Room for a whole window of segments in the Wi-Fi driver (the default 32 buffers hold about
+# 46 KB); with CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP they come from PSRAM.
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
 # TLS buffers from PSRAM: a second HTTPS connection fits next to an HTTPS stream
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # Bluetooth is not used by the sketch

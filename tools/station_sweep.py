@@ -85,14 +85,16 @@ def main():
     before = get(base, "/api/status")
     fw = get(base, "/api/diag")["sys"]
     n_orig = len(get(base, "/api/stations"))
-    for e in a.extra:
-        name, url = e.split("=", 1)
-        call(base, "/api/stations/add", {"name": name, "url": url})
-    stations = get(base, "/api/stations")
     longs = dict(x.rsplit("=", 1) for x in a.long)
     only = [x.strip().lower() for x in a.only.split(",") if x.strip()]
     results = []
+    stations = []
     try:
+        # Inside the try: if an add fails (a full list, say), the ones added before it are removed.
+        for e in a.extra:
+            name, url = e.split("=", 1)
+            call(base, "/api/stations/add", {"name": name, "url": url})
+        stations = get(base, "/api/stations")
         call(base, "/api/volume", {"v": a.volume})
         for i, s in enumerate(stations):
             if only and not any(o == str(i) or (not o.isdigit() and o in s["name"].lower()) for o in only):
@@ -109,7 +111,7 @@ def main():
             print(json.dumps(r, ensure_ascii=False), flush=True)
     finally:
         try:
-            for i in range(len(stations) - 1, n_orig - 1, -1):
+            for i in range(len(get(base, "/api/stations")) - 1, n_orig - 1, -1):
                 call(base, "/api/stations/delete", {"i": i})
             call(base, "/api/volume", {"v": before.get("volume", 10)})
             if before.get("playing"):
