@@ -104,6 +104,10 @@ CONFIG_LWIP_TCP_RECVMBOX_SIZE=64
 CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
 # TLS buffers from PSRAM: a second HTTPS connection fits next to an HTTPS stream
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# 64-byte data cache lines (the default is 32): everything in PSRAM is reached through the
+# data cache, and longer lines fetch more per miss. Costs no memory; the decoder needs about
+# 5 points less of its core on HE-AAC (86% to 82% on a 48 kb/s station), 1 on MP3.
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 # Bluetooth is not used by the sketch
 # CONFIG_BT_ENABLED is not set
 # The sketch's loop() with the web server runs on core 0, with Wi-Fi and the update checks; core 1
