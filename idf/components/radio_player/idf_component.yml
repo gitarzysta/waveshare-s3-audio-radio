@@ -1,0 +1,4 @@
+dependencies:
+  espressif/esp_audio_codec: "~2.7.0"
+  espressif/esp_audio_effects: "^1.2.0"
+  espressif/esp-dsp: "^1.5.2"
