@@ -4,7 +4,7 @@
 cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # Board options of the arduino-cli profile: USBMode=hwcdc, CDCOnBoot=cdc, PSRAM=opi, DebugLevel=none
-# RADIO_IDF_BUILD tells the sketch that it runs on this build (TLS buffers in PSRAM).
+# RADIO_IDF_BUILD tells the sketch that it runs on this build (TLS buffers in PSRAM, own core layout).
 foreach(def ARDUINO_USB_MODE=1 ARDUINO_USB_CDC_ON_BOOT=1 BOARD_HAS_PSRAM CORE_DEBUG_LEVEL=0 RADIO_IDF_BUILD=1)
     idf_build_set_property(COMPILE_DEFINITIONS ${def} APPEND)
 endforeach()

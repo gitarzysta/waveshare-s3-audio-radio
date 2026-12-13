@@ -80,6 +80,7 @@ def main():
     ap.add_argument("--only", default="", help="comma separated station numbers or name fragments")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # station names on a Windows console (cp1252)
     base = a.base.rstrip("/")
 
     before = get(base, "/api/status")
@@ -121,7 +122,7 @@ def main():
         except Exception as e:
             print("restore failed:", e, file=sys.stderr)
     if a.out:
-        with open(a.out, "w") as f:
+        with open(a.out, "w", encoding="utf-8") as f:
             json.dump({"fw": fw.get("fw"), "build": fw.get("build"), "core": fw.get("core"),
                        "results": results}, f, ensure_ascii=False, indent=1)
 

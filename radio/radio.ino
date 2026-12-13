@@ -1597,8 +1597,8 @@ void sendFavicon() {
 
 // Samo sprawdzenie (lista wersji, lista języków) to drugie połączenie TLS obok strumienia. W buildzie
 // arduino-cli nie mieści się ono w pamięci, więc radio milknie; w buildzie ESP-IDF (idf/) bufory TLS
-// są w PSRAM i radio gra dalej. Pobieranie i instalacja zatrzymują radio w obu buildach, bo zapis
-// flasha i tak przerywa dźwięk.
+// są w PSRAM, a dekoder ma własny rdzeń, więc radio gra dalej. Pobieranie i instalacja zatrzymują
+// radio w obu buildach, bo zapis flasha i tak przerywa dźwięk.
 bool pauseForCheck() {
 #ifdef RADIO_IDF_BUILD
   return false;
@@ -2023,6 +2023,11 @@ void setup() {
   leds::setState(leds::State::Connecting);
 
   Audio::audio_info_callback = audioInfo;
+#ifdef RADIO_IDF_BUILD
+  // W buildzie ESP-IDF dekoder idzie na rdzeń 1, a loop() ze stroną WWW na rdzeń 0 (ustawienie
+  // w idf/sdkconfig.defaults): rdzeń 0 to sieć i użytkownik, rdzeń 1 tylko dźwięk.
+  audio.setAudioTaskCore(1);
+#endif
   audio.setPinout(board::I2S_BCLK, board::I2S_LRCK, board::I2S_DOUT, board::I2S_MCLK);
   if (!enlargeDecoderStack(audio)) Serial.println("Brak pamięci na stos dekodera – nie będzie dźwięku");
   audio.setOutputSampleRate(Audio::SR_48000);  // kodek skonfigurowany na stałe 48 kHz
@@ -2044,7 +2049,12 @@ void setup() {
   // Rdzeń 1 i ten sam priorytet co loop(): FreeRTOS dzieli między nie czas, więc liczenie SSL
   // przy łączeniu ze stacją (ok. 0,6 s) nie zagładza strony WWW; duży bufor audio kryje przerwy.
   // Duży stos: uzgadnianie SSL dzieje się w tym zadaniu.
+#ifdef RADIO_IDF_BUILD
+  // Na rdzeniu 0, z siecią: rdzeń 1 zostaje dla samego dekodera (setAudioTaskCore wyżej).
+  xTaskCreatePinnedToCore(audioTask, "audio", 16384, nullptr, 1, nullptr, 0);
+#else
   xTaskCreatePinnedToCore(audioTask, "audio", 16384, nullptr, 1, nullptr, 1);
+#endif
 
   tz::begin();  // przed NTP; budzik liczy czas lokalny
 

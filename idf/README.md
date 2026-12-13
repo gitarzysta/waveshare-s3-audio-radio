@@ -14,8 +14,15 @@ sketch knows only those. An IDF image calls itself `<last release>+idf` (for exa
 with that release. When the next release comes it offers it, and installing it replaces the
 IDF build with the arduino-cli one (settings stay). To get back, flash the IDF image by cable.
 
-The sketch learns that it runs on this build from `RADIO_IDF_BUILD`: update and language
-checks then do not pause the radio, because a second TLS connection fits next to the stream.
+The sketch learns that it runs on this build from `RADIO_IDF_BUILD`, and then:
+
+- core 1 is left to the sound: the library's decoder task is moved there, and the sketch's
+  audio task (stream reading) and `loop()` with the web server run on core 0 with Wi-Fi
+  (`CONFIG_ARDUINO_RUN_CORE0`). The decoder needs most of a core on its own (measured: 64% for
+  MP3 320 kb/s, 86% for HE-AAC), so nothing else is put next to it;
+- update and language checks do not pause the radio: the second TLS connection fits in memory,
+  and its handshake no longer shares a core with the decoder. With both on core 0 a check during
+  a 320 kb/s station kept that core busy for over 5 s and the task watchdog restarted the radio.
 
 ## Build
 

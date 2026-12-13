@@ -106,3 +106,6 @@ CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # Bluetooth is not used by the sketch
 # CONFIG_BT_ENABLED is not set
+# The sketch's loop() with the web server runs on core 0, with Wi-Fi and the update checks; core 1
+# is left to the sound (the library's decoder is moved there by the sketch, see RADIO_IDF_BUILD)
+CONFIG_ARDUINO_RUN_CORE0=y
