@@ -15,6 +15,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#define RADIO_PLAYER_ENGINE 1  // lets the sketch tell this engine from the library
+
 class Audio {
   public:
     typedef enum {
@@ -74,6 +76,11 @@ class Audio {
     uint8_t     getBitsPerSample();
     uint32_t    inBufferFilled();
     uint32_t    inBufferFree();
+
+    // Only in this engine (the sketch checks RADIO_PLAYER_ENGINE): holes in the sound since
+    // start, measured at the output. One count is one "slow stream" report.
+    uint32_t    outputGaps();
+    uint32_t    outputGapMs();
 
   private:
     // The sketch's decoder_task.cpp restarts the library's decoder task on a larger stack through

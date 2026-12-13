@@ -99,12 +99,44 @@ CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
 # live in PSRAM.
 CONFIG_LWIP_TCP_WND_DEFAULT=65535
 CONFIG_LWIP_TCP_RECVMBOX_SIZE=64
+# Room for a whole window of segments in the Wi-Fi driver (the default 32 buffers hold about
+# 46 KB); with CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP they come from PSRAM.
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
 # TLS buffers from PSRAM: a second HTTPS connection fits next to an HTTPS stream
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # Bluetooth is not used by the sketch
 # CONFIG_BT_ENABLED is not set
-# The audio engine connects to stations without checking certificates, as the library did
-# (stations with expired or incomplete certificate chains are common)
+# The audio engine checks station certificates against the built-in bundle and connects
+# unchecked only to a station that fails the check (expired or incomplete chains), as the
+# library connected to all of them. esp_tls offers the unchecked mode only with these two
+# options, and they apply to every esp_tls user: a connection made without a CA or bundle
+# is not verified, so new code on esp_tls or esp_http_client must attach the bundle itself.
 CONFIG_ESP_TLS_INSECURE=y
 CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY=y
+
+# Only the decoders the radio plays (MP3, AAC, FLAC, Opus, Vorbis, WAV, with the Ogg, TS and
+# M4A readers); no encoders, no phone and Bluetooth codecs.
 CONFIG_AUDIO_DECODER_AAC_SUPPORT=y
+# CONFIG_AUDIO_DECODER_G711_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_AMRNB_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_AMRWB_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_ADPCM_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_ALAC_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_SBC_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_LC3_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_G722_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_G726_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_MS_ADPCM_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_AAC_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_G711_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_AMRNB_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_AMRWB_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_OPUS_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_ADPCM_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_ALAC_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_PCM_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_SBC_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_LC3_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_G722_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_G726_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_MS_ADPCM_SUPPORT is not set

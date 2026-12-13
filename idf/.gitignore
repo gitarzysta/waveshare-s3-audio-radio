@@ -4,4 +4,5 @@ sdkconfig
 sdkconfig.old
 dependencies.lock
 # Arduino libraries cloned at build time
-components/*/*/
+components/ESP32-audioI2S/*/
+components/Adafruit_NeoPixel/*/

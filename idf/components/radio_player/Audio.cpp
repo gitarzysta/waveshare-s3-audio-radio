@@ -17,6 +17,9 @@
 
 #include "driver/i2s_std.h"
 #include "esp_aac_dec.h"
+#include "esp_crt_bundle.h"
+#include "impl/esp_m4a_dec.h"
+#include "impl/esp_ts_dec.h"
 #include "esp_ae_eq.h"
 #include "esp_ae_rate_cvt.h"
 #include "esp_audio_dec_default.h"
@@ -42,6 +45,7 @@ constexpr uint32_t LOST_AFTER_MS = 10000;   // no data for this long = stream lo
 constexpr int32_t  SLOW_HOLE_MS = 300;      // this much silence from a starved decoder = "slow stream"
 constexpr size_t   PREBUFFER = 16 * 1024;   // bytes to collect before the first sound (more for a known high bitrate)...
 constexpr uint32_t PREBUFFER_MS = 2500;     // ...but not longer than this
+constexpr uint32_t REBUFFER_MS = 4000;      // longest wait for a new reserve after the buffer ran dry
 constexpr size_t   PLAYLIST_MAX = 64 * 1024;
 constexpr int      BLOCK_FRAMES = 256;      // frames written to I2S at once (one DMA buffer)
 const char*        USER_AGENT = "VLC/3.0.21 LibVLC/3.0.21";  // StreamTheWorld refuses unknown agents
@@ -63,6 +67,7 @@ SemaphoreHandle_t    sNetStart = nullptr, sDecStart = nullptr;  // not task noti
 
 std::atomic<uint32_t> sGen{0};
 std::atomic<bool>     sRun{false}, sNetBusy{false}, sDecBusy{false}, sNetEos{false};
+std::atomic<uint32_t> sGaps{0}, sGapMs{0};  // holes in the sound since start: how many reports, how long in all
 std::atomic<bool>     sReannounce{false};  // after a reconnect: report rate and bitrate again
 
 std::atomic<float>       sGain{0.0f};
@@ -206,6 +211,8 @@ std::string pathOnly(const std::string& url) {
 
 // ---------------------------------------------------------------- HTTP connection
 
+std::string sUnverifiedHost;  // the last host whose certificate did not pass the check
+
 // A small HTTP client on esp_tls. esp_http_client is not used because old Shoutcast servers
 // answer "ICY 200 OK", which its parser rejects, and because reads need a short timeout.
 struct Conn {
@@ -218,6 +225,7 @@ struct Conn {
     int         chunkState = 0;  // 0 = size line, 1 = data, 2 = line end after data
     long        chunkLeft = 0;
     long long   remaining = -1;  // body bytes left when Content-Length is known
+    bool        complete = false;  // the body ended where the server said it would
     int         status = 0;
     int         metaint = 0, icyBr = 0;
     std::string location, ctype, icyName, icyDesc, icyGenre, icyUrl;
@@ -272,15 +280,31 @@ struct Conn {
         Url u;
         if (!parseUrl(url, u)) return false;
         plain = !u.tls;
-        esp_tls_cfg_t cfg = {};
-        cfg.timeout_ms = CONNECT_TIMEOUT_MS;
-        cfg.is_plain_tcp = plain;
-        tls = esp_tls_init();
-        if (!tls) return false;
-        if (esp_tls_conn_new_sync(u.host.c_str(), u.host.size(), u.port, &cfg, tls) != 1) {
+        // Certificates are checked against the built-in bundle. A station whose certificate does
+        // not pass (expired, incomplete chain) is still played, as the library played it, but
+        // only after the checked attempt failed, and it says so. The host is remembered so
+        // that a reconnect does not try twice.
+        bool connected = false;
+        for (int attempt = 0; attempt < 2 && !connected; attempt++) {
+            bool          verify = !plain && attempt == 0 && u.host != sUnverifiedHost;
+            esp_tls_cfg_t cfg = {};
+            cfg.timeout_ms = CONNECT_TIMEOUT_MS;
+            cfg.is_plain_tcp = plain;
+            if (verify) cfg.crt_bundle_attach = esp_crt_bundle_attach;
+            tls = esp_tls_init();
+            if (!tls) return false;
+            connected = esp_tls_conn_new_sync(u.host.c_str(), u.host.size(), u.port, &cfg, tls) == 1;
+            if (connected) break;
+            int tlsError = 0, tlsFlags = 0;
+            esp_tls_error_handle_t h = nullptr;
+            if (esp_tls_get_error_handle(tls, &h) == ESP_OK && h) esp_tls_get_and_clear_last_error(h, &tlsError, &tlsFlags);
+            bool certificate = tlsFlags != 0 || tlsError == -0x2700;  // MBEDTLS_ERR_X509_CERT_VERIFY_FAILED
             close();
-            return false;
+            if (!verify || !certificate) return false;  // not a certificate problem: no second try
+            sUnverifiedHost = u.host;
+            emitf(Audio::evt_info, "certificate of %s not verified", u.host.c_str());
         }
+        if (!connected) return false;
         int fd = -1;
         if (esp_tls_get_conn_sockfd(tls, &fd) == ESP_OK && fd >= 0) {
             struct timeval tv = {READ_TIMEOUT_MS / 1000, (READ_TIMEOUT_MS % 1000) * 1000};
@@ -301,6 +325,7 @@ struct Conn {
         }
         rpos = rlen = 0;
         line.clear();
+        complete = false;
         chunked = false;
         chunkState = 0;
         chunkLeft = 0;
@@ -352,7 +377,10 @@ struct Conn {
     // Body bytes: > 0, 0 = timeout, -1 = end of body or connection closed
     int read(uint8_t* b, int n) {
         if (!chunked) {
-            if (remaining == 0) return -1;
+            if (remaining == 0) {
+                complete = true;
+                return -1;
+            }
             if (remaining > 0 && n > remaining) n = (int)remaining;
             int r = take(b, n);
             if (r > 0 && remaining > 0) remaining -= r;
@@ -374,7 +402,10 @@ struct Conn {
                 chunkState = 0;
             } else {
                 chunkLeft = strtol(line.c_str(), nullptr, 16);
-                if (chunkLeft <= 0) return -1;
+                if (chunkLeft <= 0) {
+                    complete = chunkLeft == 0;
+                    return -1;
+                }
                 chunkState = 1;
             }
             line.clear();
@@ -630,70 +661,19 @@ void parseMediaPlaylist(const std::string& text, const std::string& base, std::v
     });
 }
 
-// Takes the audio out of an MPEG transport stream: the payload of the first audio PES stream.
-// The decoder library can read TS itself, but then it decodes HE-AAC (BBC) without the SBR
-// part, at half the sample rate; as plain ADTS the same data gets the full decoder.
-struct TsDemux {
-    uint8_t pkt[188];
-    int     fill = 0;
-    int     audioPid = -1;
+// One segment into the input buffer. Packed audio segments start with ID3 tags (a timestamp,
+// sometimes the title), which are skipped so that the decoder sees one continuous stream.
+enum class Fetch { Ok, NothingSent, Cut };
 
-    bool packet(uint32_t gen) {
-        if (pkt[0] != 0x47) return true;  // lost sync: the caller's data is whole packets, so skip
-        int  pid = ((pkt[1] & 0x1F) << 8) | pkt[2];
-        bool start = pkt[1] & 0x40;
-        int  afc = (pkt[3] >> 4) & 3;
-        if (!(afc & 1)) return true;  // no payload
-        int off = 4 + ((afc & 2) ? 1 + pkt[4] : 0);
-        if (off >= 188) return true;
-        const uint8_t* pl = pkt + off;
-        int            len = 188 - off;
-        if (start) {
-            bool pes = len >= 9 && pl[0] == 0 && pl[1] == 0 && pl[2] == 1;
-            bool audio = pes && ((pl[3] & 0xE0) == 0xC0 || pl[3] == 0xBD);
-            if (audioPid < 0 && audio) audioPid = pid;
-            if (pid != audioPid) return true;
-            if (!pes) return true;
-            int hdr = 9 + pl[8];
-            if (hdr >= len) return true;
-            return push(pl + hdr, len - hdr, gen);
-        }
-        if (pid != audioPid) return true;
-        return push(pl, len, gen);
-    }
-
-    bool feed(const uint8_t* p, int n, uint32_t gen) {
-        while (n > 0) {
-            int k = std::min(n, 188 - fill);
-            memcpy(pkt + fill, p, k);
-            fill += k;
-            p += k;
-            n -= k;
-            if (fill == 188) {
-                fill = 0;
-                if (!packet(gen)) return false;
-            }
-        }
-        return true;
-    }
-};
-
-// One segment into the input buffer. Packed audio segments start with an ID3 tag (a timestamp),
-// which is skipped so that the decoder sees one continuous stream; TS segments are unpacked.
-bool fetchSegment(const std::string& segUrl, uint32_t gen, uint8_t* buf, size_t cap) {
+Fetch fetchSegment(const std::string& segUrl, uint32_t gen, uint8_t* buf, size_t cap) {
     Conn        c;
     std::string url = segUrl;
-    if (!openFollow(c, url)) return false;
+    if (!openFollow(c, url)) return Fetch::NothingSent;
+    bool     known = c.remaining > 0 || c.chunked;  // the server says where the segment ends
     uint8_t  head[10];
     int      headLen = 0;
     long     skip = -1;  // -1 = the first 10 bytes are not known yet
-    TsDemux* ts = nullptr;
-    auto     sink = [&](const uint8_t* p, int n) { return ts ? ts->feed(p, n, gen) : push(p, n, gen); };
-    auto     done = [&](bool ok) {
-        delete ts;
-        return ok;
-    };
-    bool     tagSeen = false;
+    bool     tagSeen = false, sent = false;
     int      again = 0;  // bytes at the start of buf to look at once more
     uint32_t lastData = nowMs();
     while (alive(gen)) {
@@ -702,7 +682,7 @@ bool fetchSegment(const std::string& segUrl, uint32_t gen, uint8_t* buf, size_t 
         if (r == 0) r = c.read(buf, cap);
         if (r < 0) break;
         if (r == 0) {
-            if (nowMs() - lastData > LOST_AFTER_MS) return done(false);
+            if (nowMs() - lastData > LOST_AFTER_MS) return sent ? Fetch::Cut : Fetch::NothingSent;
             continue;
         }
         lastData = nowMs();
@@ -719,8 +699,8 @@ bool fetchSegment(const std::string& segUrl, uint32_t gen, uint8_t* buf, size_t 
                 tagSeen = true;
             } else {
                 skip = 0;
-                if (head[0] == 0x47) ts = new TsDemux();
-                if (!sink(head, 10)) return done(true);
+                sent = true;
+                if (!push(head, 10, gen)) return Fetch::Ok;
             }
         }
         if (skip > 0) {
@@ -740,10 +720,19 @@ bool fetchSegment(const std::string& segUrl, uint32_t gen, uint8_t* buf, size_t 
             }
             continue;
         }
-        if (r > 0 && !sink(p, r)) return done(true);
+        if (r > 0) {
+            sent = true;
+            if (!push(p, r, gen)) return Fetch::Ok;
+        }
     }
-    if (skip < 0 && headLen > 0) push(head, headLen, gen);  // a segment shorter than 10 bytes
-    return done(true);
+    if (skip < 0 && headLen > 0) {  // a segment shorter than 10 bytes
+        sent = true;
+        push(head, headLen, gen);
+    }
+    if (!alive(gen)) return Fetch::Ok;
+    // The connection closed before the announced end: the rest of this segment is missing.
+    if (known && !c.complete) return sent ? Fetch::Cut : Fetch::NothingSent;
+    return Fetch::Ok;
 }
 
 void runHls(uint32_t gen, uint8_t* buf, size_t cap) {
@@ -790,9 +779,13 @@ void runHls(uint32_t gen, uint8_t* buf, size_t cap) {
                 lastTitle = s.title;
                 emit(Audio::evt_streamtitle, lastTitle.c_str());
             }
-            if (fetchSegment(s.url, gen, buf, cap) || (alive(gen) && fetchSegment(s.url, gen, buf, cap))) {
+            // A second try only when nothing of the segment went to the decoder; a segment cut
+            // in the middle is left as it is, because fetching it again would play its start twice.
+            Fetch f = fetchSegment(s.url, gen, buf, cap);
+            if (f == Fetch::NothingSent && alive(gen)) f = fetchSegment(s.url, gen, buf, cap);
+            if (f != Fetch::NothingSent) {
                 segFailures = 0;
-            } else if (++segFailures >= 6) {  // twice in a row = left out; six such = nothing there
+            } else if (++segFailures >= 6) {  // six segments in a row with nothing: nothing there
                 emit(Audio::evt_info, "Stream lost");
                 return;
             }
@@ -1110,27 +1103,43 @@ bool runDecode(uint32_t gen) {
     if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_NONE) type = S.typeHint;
     if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_NONE) type = ESP_AUDIO_SIMPLE_DEC_TYPE_MP3;
     if (alive(gen) && have > 0) {
+        // Many stations send HE-AAC; each container has its own way of asking for it.
         esp_aac_dec_cfg_t aac = ESP_AAC_DEC_CONFIG_DEFAULT();
-        aac.aac_plus_enable = true;  // many stations send HE-AAC
+        aac.aac_plus_enable = true;
+        esp_ts_dec_cfg_t  ts = {};
+        ts.aac_plus_enable = true;
+        esp_m4a_dec_cfg_t m4a = {};
+        m4a.aac_plus_enable = true;
         esp_audio_simple_dec_cfg_t cfg = {};
         cfg.dec_type = (esp_audio_simple_dec_type_t)type;
-        if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_AAC || type == ESP_AUDIO_SIMPLE_DEC_TYPE_TS || type == ESP_AUDIO_SIMPLE_DEC_TYPE_M4A) {
+        if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_AAC) {
             cfg.dec_cfg = &aac;
             cfg.cfg_size = sizeof(aac);
+        } else if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_TS) {
+            cfg.dec_cfg = &ts;
+            cfg.cfg_size = sizeof(ts);
+        } else if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_M4A) {
+            cfg.dec_cfg = &m4a;
+            cfg.cfg_size = sizeof(m4a);
         }
-        if (esp_audio_simple_dec_open(&cfg, &dec) != ESP_AUDIO_ERR_OK) {
+        esp_audio_err_t opened = esp_audio_simple_dec_open(&cfg, &dec);
+        if (opened != ESP_AUDIO_ERR_OK) {
+            dec = nullptr;
             cfg.dec_cfg = nullptr;
             cfg.cfg_size = 0;
             if (esp_audio_simple_dec_open(&cfg, &dec) != ESP_AUDIO_ERR_OK) dec = nullptr;
         }
         if (!dec) emit(Audio::evt_info, "unsupported format");
     }
+    bool lossless = false;
     if (dec) {
         sCodec = codecName(type, in, have);
         emit(Audio::evt_info, "stream ready");
         // A reserve before the first sound, so that a slow start does not stutter: about 1.5 s of
         // the stream when the station says its bitrate (16 KB of 1.5 Mb/s FLAC is 85 ms).
-        size_t prebuffer = std::clamp<size_t>((size_t)S.conn.icyBr * 1000 / 8 * 3 / 2, PREBUFFER, 300 * 1024);
+        // Lossless streams are always fast and stations often state their bitrate wrongly.
+        lossless = !strcmp(sCodec.load(), "FLAC") || !strcmp(sCodec.load(), "WAV");
+        size_t prebuffer = lossless ? 300 * 1024 : std::clamp<size_t>((size_t)S.conn.icyBr * 1000 / 8 * 3 / 2, PREBUFFER, 300 * 1024);
         while (network && alive(gen) && !sNetEos && xStreamBufferBytesAvailable(sIn) < prebuffer && nowMs() - start < PREBUFFER_MS)
             vTaskDelay(pdMS_TO_TICKS(20));
     }
@@ -1144,15 +1153,25 @@ bool runDecode(uint32_t gen) {
         uint32_t n = have;
         have = 0;
         if (n == 0) {
-            n = xStreamBufferReceive(sIn, in + carry, 4096 - carry, pdMS_TO_TICKS(100));
+            n = xStreamBufferReceive(sIn, in + carry, std::min<uint32_t>(4096, inCap - carry), pdMS_TO_TICKS(100));
             if (n == 0) {
                 if (sNetEos && xStreamBufferIsEmpty(sIn)) {
                     eos = true;
                 } else {
                     if (sOut.lagMs() - reportedLagMs >= SLOW_HOLE_MS && nowMs() - lastSlowMs >= 2000) {
                         lastSlowMs = nowMs();
+                        sGapMs += sOut.lagMs() - reportedLagMs;
+                        sGaps++;
                         reportedLagMs = sOut.lagMs();
                         emit(Audio::evt_info, "slow stream");
+                    }
+                    // The buffer ran dry: collect about 3 s of the stream (at the rate measured so
+                    // far) before going on, instead of playing every trickle with a hole after it.
+                    if (network && framesOut > OUT_RATE) {
+                        size_t   want = std::clamp<size_t>((size_t)(bytesIn * OUT_RATE / framesOut) * 3, PREBUFFER, 400 * 1024);
+                        uint32_t since = nowMs();
+                        while (alive(gen) && !sNetEos && xStreamBufferBytesAvailable(sIn) < want && nowMs() - since < REBUFFER_MS)
+                            vTaskDelay(pdMS_TO_TICKS(20));
                     }
                     continue;
                 }
@@ -1161,15 +1180,11 @@ bool runDecode(uint32_t gen) {
         bytesIn += n;
         n += carry;
         carry = 0;
-        if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_TS && !eos) {
-            // The TS parser loses a packet that is cut in two, so it only gets whole ones.
-            carry = n % 188;
-            n -= carry;
-        }
         esp_audio_simple_dec_raw_t raw = {};
         raw.buffer = in;
         raw.len = n;
         raw.eos = eos;
+        uint32_t idle = 0;  // calls in a row that neither took input nor gave output
         while ((raw.len > 0 || eos) && alive(gen)) {
             esp_audio_simple_dec_out_t frame = {};
             frame.buffer = out;
@@ -1196,12 +1211,17 @@ bool runDecode(uint32_t gen) {
             raw.buffer += raw.consumed;
             raw.len -= raw.consumed;
             if (frame.decoded_size == 0) {
-                if (raw.consumed == 0 || eos) {
-                    if (eos) finished = true;
-                    break;  // needs more input
+                // The library's contract: keep calling with the same data until it is all taken
+                // (a container reader may take nothing in one call and still move on inside).
+                // The count only guards against a reader that never moves.
+                if (raw.consumed == 0 && ++idle > 32) break;
+                if (raw.len == 0 && eos) {
+                    finished = true;
+                    break;
                 }
                 continue;
             }
+            idle = 0;
             esp_audio_simple_dec_info_t info = {};
             if (esp_audio_simple_dec_get_info(dec, &info) != ESP_AUDIO_ERR_OK || (info.bits_per_sample != 16 && info.bits_per_sample != 24 && info.bits_per_sample != 32) || !info.channel || !info.sample_rate) {
                 emit(Audio::evt_info, "unsupported sample format");
@@ -1211,6 +1231,8 @@ bool runDecode(uint32_t gen) {
             errors = 0;
             if (sOut.lagMs() - reportedLagMs >= SLOW_HOLE_MS && nowMs() - lastSlowMs >= 2000) {  // short holes add up too
                 lastSlowMs = nowMs();
+                sGapMs += sOut.lagMs() - reportedLagMs;
+                sGaps++;
                 reportedLagMs = sOut.lagMs();
                 emit(Audio::evt_info, "slow stream");
             }
@@ -1227,7 +1249,7 @@ bool runDecode(uint32_t gen) {
                 sBits = info.bits_per_sample;
                 if (!announced) {
                     // The decoder's own figure is only trusted when it looks like bits per second.
-                    uint32_t bitrate = S.conn.icyBr > 0 ? S.conn.icyBr * 1000 : info.bitrate >= 8000 ? info.bitrate : 0;
+                    uint32_t bitrate = S.conn.icyBr > 0 && !lossless ? S.conn.icyBr * 1000 : info.bitrate >= 8000 ? info.bitrate : 0;
                     sBitrate = bitrate;
                     emitf(Audio::evt_info, "Channels: %u", (unsigned)info.channel);
                     emitf(Audio::evt_info, "SampleRate (Hz): %u", (unsigned)info.sample_rate);
@@ -1246,7 +1268,10 @@ bool runDecode(uint32_t gen) {
             }
         }
         if (eos) finished = true;
-        if (carry) memmove(in, in + n, carry);
+        // What the decoder did not take (a TS packet cut in two, for one) goes in front of the
+        // next read. It would be lost otherwise, and a TS reader then loses its place.
+        carry = !finished && raw.len > 0 && raw.len < inCap / 2 ? raw.len : 0;
+        if (carry) memmove(in, raw.buffer, carry);
     }
     bool natural = alive(gen);
     if (dec) esp_audio_simple_dec_close(dec);
@@ -1296,13 +1321,17 @@ Audio::Audio() {
 
 bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
     if (sTx) return true;
-    sEventLock = xSemaphoreCreateMutex();
-    sNetStart = xSemaphoreCreateBinary();
-    sDecStart = xSemaphoreCreateBinary();
+    if (!sEventLock) sEventLock = xSemaphoreCreateMutex();
+    if (!sNetStart) sNetStart = xSemaphoreCreateBinary();
+    if (!sDecStart) sDecStart = xSemaphoreCreateBinary();
     uint8_t* storage = (uint8_t*)heap_caps_malloc(IN_BUF_SIZE + 1, MALLOC_CAP_SPIRAM);
     static StaticStreamBuffer_t inCtl;
-    if (!storage || !sEventLock) return false;
-    sIn = xStreamBufferCreateStatic(IN_BUF_SIZE + 1, 1, storage, &inCtl);
+    if (!storage || !sEventLock) {
+        free(storage);
+        return false;
+    }
+    if (!sIn) sIn = xStreamBufferCreateStatic(IN_BUF_SIZE + 1, 1, storage, &inCtl);
+    else free(storage);  // a second call after a failed one: the buffer is already there
 
     esp_audio_dec_register_default();
     esp_audio_simple_dec_register_default();
@@ -1314,7 +1343,10 @@ bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
     chan.dma_desc_num = 16;
     chan.dma_frame_num = BLOCK_FRAMES;
     chan.auto_clear = true;
-    if (i2s_new_channel(&chan, &sTx, nullptr) != ESP_OK) return false;
+    if (i2s_new_channel(&chan, &sTx, nullptr) != ESP_OK) {
+        sTx = nullptr;
+        return false;
+    }
     i2s_std_config_t out = {};
     out.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(OUT_RATE);
     out.clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
@@ -1324,14 +1356,18 @@ bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t MCLK) {
     out.gpio_cfg.ws = (gpio_num_t)LRC;
     out.gpio_cfg.dout = (gpio_num_t)DOUT;
     out.gpio_cfg.din = I2S_GPIO_UNUSED;
-    if (i2s_channel_init_std_mode(sTx, &out) != ESP_OK || i2s_channel_enable(sTx) != ESP_OK) return false;
+    if (i2s_channel_init_std_mode(sTx, &out) != ESP_OK || i2s_channel_enable(sTx) != ESP_OK) {
+        i2s_del_channel(sTx);
+        sTx = nullptr;
+        return false;
+    }
 
-    // The reader sits on core 0 with the network stack (TLS is its main load). The decoder is on
-    // core 1 at the priority of the sketch's own tasks: above them it held up the sketch's audio
-    // task, whose gap counter then reported stalls that were not there, and on core 0 it starved
-    // the reader on 192 kHz FLAC. Espressif asks for about 20 KB of decoder stack.
+    // The reader sits on core 0 with the network stack (TLS is its main load); there the
+    // decoder starved it on fast FLAC. The decoder is on core 1 above the sketch's tasks, so
+    // that a busy web server does not make holes in the sound; it sleeps in the I2S write most
+    // of the time. Espressif asks for about 20 KB of decoder stack.
     xTaskCreatePinnedToCore(netTask, "audio_net", 12 * 1024, nullptr, 2, &sNetTask, 0);
-    xTaskCreatePinnedToCore(decTask, "audio_dec", 24 * 1024, nullptr, 1, &sDecTask, 1);
+    xTaskCreatePinnedToCore(decTask, "audio_dec", 24 * 1024, nullptr, 2, &sDecTask, 1);
     return sNetTask && sDecTask;
 }
 
@@ -1398,6 +1434,9 @@ bool Audio::connecttohost(const char* host, const char*, const char*) {
                     take = false;
                 }
             });
+        } else if (text.find("#EXT-X-MAP") != std::string::npos) {
+            emit(evt_info, "unsupported format");  // HLS with fMP4 segments
+            return false;
         } else if (text.find("#EXT-X-TARGETDURATION") != std::string::npos || text.find("#EXT-X-MEDIA-SEQUENCE") != std::string::npos) {
             S.kind = Kind::Hls;
             S.url = S.name = url;
@@ -1461,3 +1500,5 @@ uint8_t     Audio::getChannels() { return sChannels.load(); }
 uint8_t     Audio::getBitsPerSample() { return sBits.load(); }
 uint32_t    Audio::inBufferFilled() { return sIn ? xStreamBufferBytesAvailable(sIn) : 0; }
 uint32_t    Audio::inBufferFree() { return IN_BUF_SIZE - inBufferFilled(); }
+uint32_t    Audio::outputGaps() { return sGaps.load(); }
+uint32_t    Audio::outputGapMs() { return sGapMs.load(); }

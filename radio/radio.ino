@@ -518,10 +518,12 @@ void audioTask(void*) {
     if (lastLoopUs) {
       uint32_t gap = t0 - lastLoopUs;
       audioGap.add(gap);
+#ifndef RADIO_PLAYER_ENGINE  // w silniku z idf/ to zadanie nie dekoduje: jego przestój nie jest dziurą w dźwięku
       if (gap > AUDIO_STALL_US && steady && wasSteady) {
         audioStalls++;
         Serial.printf("Zadanie audio stało %lu ms\n", (unsigned long)(gap / 1000));
       }
+#endif
     }
     wasSteady = steady;
     lastLoopUs = t0;
@@ -1567,7 +1569,13 @@ void handleDiag() {
           jsonField("sdk", ESP.getSdkVersion()) + jsonField("build", __DATE__ " " __TIME__) +
           jsonField("audioGap", audioGap.value()) + jsonField("audioLoop", audioLoopTime.value()) +
           jsonField("mainLoop", mainLoopTime.value()) + jsonField("web", webTime.value()) +
+#ifdef RADIO_PLAYER_ENGINE
+          // Silnik audio z idf/ dekoduje we własnym zadaniu, którego licznik z audioTask nie widzi;
+          // sam mierzy dziury w dźwięku na wyjściu.
+          jsonField("stalls", (long)audio.outputGaps()) + jsonField("slow", slowStreamCount) + "}}";
+#else
           jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) + "}}";
+#endif
   server.send(200, "application/json", json);
 }
 
@@ -1595,8 +1603,20 @@ void sendFavicon() {
   server.send_P(200, "image/svg+xml", FAVICON_SVG);
 }
 
+// Samo sprawdzenie (lista wersji, lista języków) to drugie połączenie TLS obok strumienia. W buildzie
+// arduino-cli nie mieści się ono w pamięci, więc radio milknie; w buildzie ESP-IDF (idf/) bufory TLS
+// są w PSRAM i radio gra dalej. Pobieranie i instalacja zatrzymują radio w obu buildach, bo zapis
+// flasha i tak przerywa dźwięk.
+bool pauseForCheck() {
+#ifdef RADIO_IDF_BUILD
+  return false;
+#else
+  return pauseForOta();
+#endif
+}
+
 void handleOtaCheck() {
-  bool waitAudio = pauseForOta();
+  bool waitAudio = pauseForCheck();
   if (!ota::startCheck(waitAudio)) return sendError("a check or update is already running");
   sendOk();
 }
@@ -1609,7 +1629,7 @@ void handleOtaInstall() {
 }
 
 void handleNumbersCheck() {
-  bool waitAudio = pauseForOta();  // drugie TLS nie mieści się obok strumienia
+  bool waitAudio = pauseForCheck();
   if (!numbers::startCheck(waitAudio)) return sendError("a check or download is already running");
   sendOk();
 }

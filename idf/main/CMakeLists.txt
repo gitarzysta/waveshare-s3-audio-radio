@@ -22,5 +22,22 @@ add_custom_command(
     DEPENDS ${sketch}/radio.ino ${CMAKE_CURRENT_LIST_DIR}/../../tools/ino2cpp.py
     VERBATIM)
 
+# The version shown in the Status tab and compared by the updater: the last release tag plus
+# "+idf". The updater ignores what follows the "+", so it sees this image as that release and
+# offers the next one when it comes (which is then an arduino-cli image). Without git and
+# without RADIO_VERSION in the environment: "dev".
+execute_process(COMMAND git describe --tags --abbrev=0 --match "v[0-9]*"
+    WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR} OUTPUT_VARIABLE radio_tag
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE radio_tag_result)
+if(NOT "$ENV{RADIO_VERSION}" STREQUAL "")
+    set(radio_version "$ENV{RADIO_VERSION}")  # given from outside (scripts/build-radio-idf.ps1)
+elseif(radio_tag_result EQUAL 0 AND radio_tag MATCHES "^v([0-9]+\\.[0-9]+\\.[0-9]+)$")
+    set(radio_version "${CMAKE_MATCH_1}+idf")
+else()
+    set(radio_version "dev")
+endif()
+message(STATUS "Radio firmware version: ${radio_version}")
+target_compile_definitions(${COMPONENT_LIB} PRIVATE "FW_VERSION=\"${radio_version}\"")
+
 # The sketch is written against arduino-cli's default warning level
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error -w)
