@@ -42,6 +42,7 @@ p{margin:6px 0}
 button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:8px 12px;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#joinLink{display:block;margin:10px 0 14px;padding:14px 10px;border-radius:12px;background:var(--accent);color:#fff;text-align:center;font-size:1.5em;font-weight:700;text-decoration:none;word-break:break-all}
 button.small{padding:4px 8px;font-size:13px}
 button.del{color:var(--danger);border-color:transparent;background:none;padding:8px}
 input[type=range]{flex:1;min-width:120px}
@@ -474,8 +475,11 @@ if(DICT)document.documentElement.classList.add('i18n');
   </div>
   <div class="card" id="wifiDone" hidden>
     <h2 data-i="wifi.done">Saved</h2>
+    <div id="joinBox" hidden>
+      <p id="joinHead"></p>
+      <a id="joinLink"></a>
+    </div>
     <p id="doneMsg"></p>
-    <p id="joinBox" hidden><a id="joinLink" style="font-size:1.3em;font-weight:600"></a></p>
   </div>
 </section>
 
@@ -1085,7 +1089,7 @@ function renderWifi(){
   const R={button:T('ap.button','Setup mode was started by holding BOOT. Saved networks are kept: you can add a new one or go back without changes (holding BOOT again does the same).'),
     failed:T('ap.failed','The radio could not connect to {list}. Check the router or choose another network.',{list}),
     none:T('ap.none','Choose the Wi-Fi network the radio should connect to.')};
-  if(wifi.ap)$('joinInfo').textContent=T('wifi.join.infoAp','The radio tries this network right away, with the hotspot still on, and shows here whether it worked and what address it got. Type a hidden network in by hand and tick the box above.');
+  if(wifi.ap)$('joinInfo').textContent=T('wifi.join.infoAp','The radio tries the network right away and shows its address here.');
   $('apReason').textContent=(R[wifi.reason]||'')+(wifi.saved.length?' '+T('ap.back','If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.'):'');
   $('apCancel').hidden=!wifi.saved.length;
   passHint();
@@ -1145,21 +1149,26 @@ function wifiDone(msg,reload,newIp,newName){
 // w nowej sieci. Dotknięcie adresu zamyka hotspot od razu (inaczej radio zamyka go samo po 2 minutach).
 function joinWatch(ssid){
   $('joinBox').hidden=true;
-  wifiDone(T('wifi.join.wait','The radio is connecting to the network {net}. This takes up to 20 seconds; stay connected to the hotspot.',{net:Q(ssid)}));
+  wifiDone(T('wifi.join.wait','Connecting the radio to {net}…',{net:Q(ssid)}));
+  let miss=0;
   const t=setInterval(async()=>{
-    let j;try{j=(await (await fetch('/api/wifi',{cache:'no-store'})).json()).join}catch(e){return}
+    let j;try{j=(await (await fetch('/api/wifi',{cache:'no-store'})).json()).join;miss=0}catch(e){
+      // Hotspot zamilkł na dłużej: telefon go opuścił albo radio musiało go zamknąć (sieć z adresami hotspotu).
+      if(++miss===12)$('doneMsg').textContent=T('wifi.join.lost','The hotspot stopped answering. Connect your phone to {net} and open {url}.',{net:Q(ssid),url:localUrl()});
+      return}
     if(!j||j.state==='connecting')return;
     clearInterval(t);
     if(j.state!=='connected'){
-      $('doneMsg').textContent=T('wifi.join.fail','The radio did not connect to the network {net}: {err}. The hotspot stays on, so you can try again.',{net:Q(ssid),err:fw(j.error)});
+      $('doneMsg').textContent=T('wifi.join.fail','Could not connect to {net}: {err}. Try again.',{net:Q(ssid),err:fw(j.error)});
       return;
     }
     const a=$('joinLink');a.href=`http://${j.ip}/`;a.textContent=`http://${j.ip}`;$('joinBox').hidden=false;
-    $('doneMsg').textContent=T('wifi.join.ok','The radio is connected to the network {net}. Tap its address below: the hotspot closes at once, your phone returns to your own network and the radio opens. If you do not tap it, the hotspot closes by itself after 2 minutes. {url} may work too.',{net:Q(ssid),url:localUrl()});
+    $('joinHead').textContent=T('wifi.join.head','Connected to {net}. The radio’s address:',{net:Q(ssid)});
+    $('doneMsg').textContent=T('wifi.join.ok','Tap it to close the hotspot and open the radio. Otherwise the hotspot closes in 2 minutes.');
     a.onclick=e=>{
       e.preventDefault();a.onclick=e=>e.preventDefault();
       post('/api/wifi/finish').catch(()=>{});
-      wifiDone(T('wifi.join.switch','The hotspot is closing. Once your phone is back on the network {net}, this page opens the radio at {ip} by itself.',{net:Q(ssid),ip:j.ip}),true,j.ip,j.ip);
+      wifiDone(T('wifi.join.switch','Closing the hotspot. The radio opens at {ip} once your phone is back on {net}.',{net:Q(ssid),ip:j.ip}),true,j.ip,j.ip);
     };
   },1000);
 }

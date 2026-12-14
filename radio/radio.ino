@@ -1498,9 +1498,18 @@ void tickJoin() {
   uint32_t now = millis();
   if (joinState == Join::Connecting) {
     if (WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress()) {
+      IPAddress me = WiFi.localIP(), mask = WiFi.subnetMask(), ap = WiFi.softAPIP();
+      Serial.printf("Hotspot: połączono z \"%s\", adres %s\n", joinSsid.c_str(), me.toString().c_str());
+      if (((uint32_t)me & (uint32_t)mask) == ((uint32_t)ap & (uint32_t)mask)) {
+        // Sieć ma te same adresy co hotspot: odpowiedzi do telefonu szłyby w złą stronę, więc
+        // hotspotu nie da się utrzymać. Strona sama zauważy, że zamilkł, i pokaże, co dalej.
+        Serial.println("Hotspot: sieć używa adresów hotspotu, restart od razu");
+        restartAtMs = now;
+        joinState = Join::Idle;
+        return;
+      }
       joinState = Join::Connected;
       joinSinceMs = now;
-      Serial.printf("Hotspot: połączono z \"%s\", adres %s\n", joinSsid.c_str(), WiFi.localIP().toString().c_str());
     } else if (now - joinSinceMs > JOIN_TIMEOUT_MS) {
       joinError = "wrong password, or the network is out of range";
       joinState = Join::Failed;
