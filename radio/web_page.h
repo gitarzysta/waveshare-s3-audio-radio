@@ -1149,6 +1149,7 @@ function wifiDone(msg,reload,newIp,newName){
 // w nowej sieci. Dotknięcie adresu zamyka hotspot od razu (inaczej radio zamyka go samo po 2 minutach).
 function joinWatch(ssid){
   $('joinBox').hidden=true;
+  const card=$('wifiDone');card.parentNode.prepend(card);  // wynik na samej górze strony
   wifiDone(T('wifi.join.wait','Connecting the radio to {net}…',{net:Q(ssid)}));
   let miss=0;
   const t=setInterval(async()=>{
