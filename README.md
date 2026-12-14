@@ -51,7 +51,7 @@ arduino-cli compile --profile audio-board radio
 arduino-cli upload --profile audio-board radio --port COM8
 ```
 
-Replace `COM8` with your port. On the first start the radio opens a hotspot whose name is `radio-` followed by an address. Connect to it, open your browser, type that address (any other works too) and pick your network: the page shows the address the radio got in that network, and tapping it closes the hotspot and opens the radio. The radio is then at that address and at `http://radio.local`.
+Replace `COM8` with your port. On the first start the radio opens a hotspot whose name is `Radio` followed by an address. Connect to it, open your browser, type that address (any other works too) and pick your network: the page shows the address the radio got in that network, and tapping it closes the hotspot and opens the radio. The radio is then at that address and at `http://radio.local`.
 
 The partition scheme is `app3M_fat9M_16MB`: two 3 MB app slots for OTA updates and a 9 MB FFat partition. The FFat partition holds the station list, the spoken numbers and the Halloween sound.
 

@@ -59,7 +59,7 @@ static const uint32_t LOADING_SLOW_MS = 8000;      // dłuższe ładowanie = kł
 static const uint32_t SLOW_STREAM_SHOW_MS = 3000;  // „slow stream” przychodzi co 2 s, póki bufor pusty
 static const uint32_t WIFI_SETUP_PRESS_MS = 3000;
 static const uint32_t SETUP_IDLE_RESTART_MS = 5 * 60 * 1000;  // hotspot bez gości = ponowna próba Wi-Fi
-// Adres hotspotu jest też w jego nazwie ("radio-" + adres): lista sieci Wi-Fi w telefonie od razu
+// Adres hotspotu jest też w jego nazwie ("Radio " + adres): lista sieci Wi-Fi w telefonie od razu
 // mówi, co wpisać w przeglądarce. Adres łatwy do zapamiętania i spoza typowych sieci domowych.
 static const IPAddress AP_IP(10, 10, 10, 10);
 static const uint32_t RESTART_DELAY_MS = 1000;  // czas na wysłanie odpowiedzi przed restartem
@@ -1865,7 +1865,7 @@ bool connectWifi() {
   return true;
 }
 
-String hotspotName() { return String(DEFAULT_NAME) + "-" + AP_IP.toString(); }
+String hotspotName() { return String("Radio ") + AP_IP.toString(); }
 
 void startAccessPoint(SetupReason reason) {
   apMode = true;
