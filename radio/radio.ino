@@ -1725,7 +1725,16 @@ void setupRoutes() {
   server.on("/favicon.svg", HTTP_GET, sendFavicon);
   server.on("/favicon.ico", HTTP_GET, sendFavicon);
   // Ta sama strona w obu trybach; w trybie konfiguracji pokazuje tylko zakładkę Wi-Fi.
-  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", INDEX_HTML); });
+  server.on("/", HTTP_GET, [] {
+    if (apMode && !allowedHost(server.hostHeader())) {
+      // Wpisana dowolna nazwa (np. a.com): strona pod nią nie mogłaby niczego zapisać, bo
+      // blockCrossSite odrzuca POST spod obcej domeny. Dlatego przenosi się pod adres hotspotu.
+      server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/");
+      server.send(302, "text/plain", "");
+      return;
+    }
+    server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
+  });
   // Słowniki tłumaczeń strony (też w trybie konfiguracji, bo strona jest ta sama).
   for (const I18nLang& l : I18N_LANGS) {
     const char* json = l.json;
