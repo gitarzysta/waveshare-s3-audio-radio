@@ -416,7 +416,7 @@ if(DICT)document.documentElement.classList.add('i18n');
       <tr><td data-i="led.sig1">Rainbow and R-G-B flashes</td><td data-i="led.sig1d">The radio has just been powered on.</td></tr>
       <tr><td data-i="led.sig2">Blue comet</td><td data-i="led.sig2d">Connecting to Wi-Fi or loading a station (from the number announcement to the first sounds). Then the chosen mode returns.</td></tr>
       <tr><td data-i="led.sig3">Orange comet</td><td data-i="led.sig3d">Stream trouble: loading takes over 8 s, the stream dropped and the radio is reconnecting, or the buffer ran empty and the music stutters.</td></tr>
-      <tr><td data-i="led.sig4">Blue breathing</td><td data-i="led.sig4d">Wi-Fi setup mode (hotspot <code>Radio-XXXX</code>).</td></tr>
+      <tr><td data-i="led.sig4">Blue breathing</td><td data-i="led.sig4d">Wi-Fi setup mode (hotspot <code class="apName">radio-…</code>).</td></tr>
       <tr><td data-i="led.sig5">Red pulsing</td><td data-i="led.sig5d">Battery below 10% (only when battery measurement is wired up).</td></tr>
     </table>
     <p class="muted" data-i="led.sig.off">In the Off mode these signals are off too, except the power-on animation.</p>
@@ -587,8 +587,8 @@ if(DICT)document.documentElement.classList.add('i18n');
     <p data-i="help.wifi.info">The easiest way is the Wi-Fi tab. When the radio cannot reach any saved network (e.g. in a new place), it opens a hotspot by itself. You can also start it by hand:</p>
     <ol>
       <li data-i="help.wifi1">Hold BOOT for 3 seconds — the radio restarts in setup mode (blue breathing LEDs).</li>
-      <li data-i="help.wifi2">Connect your phone to the <code>Radio-XXXX</code> network (no password).</li>
-      <li data-i="help.wifi3">Open your browser and type any address, for example <code>radio.local</code>.</li>
+      <li data-i="help.wifi2">Connect your phone to the <code class="apName">radio-…</code> network (no password).</li>
+      <li data-i="help.wifi3">Open your browser and type the number from that name: <code class="apAddr">…</code>.</li>
       <li data-i="help.wifi4">Pick a network, enter the password and save. Saved networks, the station list and settings are kept.</li>
     </ol>
     <p class="muted" data-i="help.wifi.back">If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.</p>
@@ -1050,6 +1050,8 @@ const localUrl=()=>`http://${wifi.name||'radio'}.local`;
 function renderName(){
   if(!nameTouched)$('nameIn').value=wifi.name||'';
   document.querySelectorAll('.helpHost').forEach(e=>e.textContent=localUrl());
+  document.querySelectorAll('.apName').forEach(e=>e.textContent=wifi.apName||'radio-…');
+  document.querySelectorAll('.apAddr').forEach(e=>e.textContent=wifi.apAddr||'…');
   $('nameNote').textContent=T('wifi.name.info','The radio is on the network at {url}, and with many routers also at http://{name}. If you have several radios, give each a different name. Allowed: letters a–z, digits and hyphens; an empty field restores “radio”.',
     {url:localUrl(),name:wifi.name||'radio'});
 }

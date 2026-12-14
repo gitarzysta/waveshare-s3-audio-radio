@@ -12,8 +12,8 @@
 // Przy starcie i zmianie stacji radio wypowiada jej numer (nagrania 1..40 wbudowane w firmware,
 // przy starcie zapisywane na partycję FFat; stacje 41..99 grają bez zapowiedzi). Od wybrania stacji do pierwszych dźwięków
 // diody pokazują niebieską kometę.
-// Bez zapisanej sieci (albo gdy połączenie się nie uda) radio wystawia hotspot "Radio-XXXX",
-// a konfiguracja Wi-Fi jest pod http://192.168.4.1. Sieć można też zmienić na stronie (zakładka Wi-Fi).
+// Bez zapisanej sieci (albo gdy połączenie się nie uda) radio wystawia hotspot, którego nazwa kończy
+// się adresem do wpisania w przeglądarce (AP_IP). Sieć można też zmienić na stronie (zakładka Wi-Fi).
 // Radio pamięta dwie sieci: ostatnio użytą i poprzednią, więc literówka w haśle nowej sieci
 // nie odcina go od internetu. Każda z nich może mieć stały adres IP zamiast DHCP.
 // Budzik (czas z NTP): świt na diodach przed czasem, stacja z narastającą głośnością, a gdy
@@ -59,6 +59,9 @@ static const uint32_t LOADING_SLOW_MS = 8000;      // dłuższe ładowanie = kł
 static const uint32_t SLOW_STREAM_SHOW_MS = 3000;  // „slow stream” przychodzi co 2 s, póki bufor pusty
 static const uint32_t WIFI_SETUP_PRESS_MS = 3000;
 static const uint32_t SETUP_IDLE_RESTART_MS = 5 * 60 * 1000;  // hotspot bez gości = ponowna próba Wi-Fi
+// Adres hotspotu jest też w jego nazwie ("radio-" + adres): lista sieci Wi-Fi w telefonie od razu
+// mówi, co wpisać w przeglądarce. Adres łatwy do zapamiętania i spoza typowych sieci domowych.
+static const IPAddress AP_IP(10, 10, 10, 10);
 static const uint32_t RESTART_DELAY_MS = 1000;  // czas na wysłanie odpowiedzi przed restartem
 static const uint32_t JOIN_TIMEOUT_MS = 20000;     // próba połączenia z siecią wybraną w hotspocie
 static const uint32_t JOIN_SHOW_MS = 2 * 60 * 1000;  // tyle hotspot pokazuje adres radia w nowej sieci
@@ -1433,7 +1436,8 @@ void handleScan() {
 
 void handleWifiInfo() {
   static const char* REASONS[] = {"none", "failed", "button"};
-  String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"name\":\"" + deviceName + "\",\"connected\":\"" +
+  String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"name\":\"" + deviceName + "\",\"apName\":\"" + hotspotName() +
+                "\",\"apAddr\":\"" + AP_IP.toString() + "\",\"connected\":\"" +
                 jsonEscape(wifiSsid) + "\",\"saved\":[";
   const auto& nets = wifinet::networks();
   for (size_t i = 0; i < nets.size(); i++) {
@@ -1785,7 +1789,7 @@ void setupRoutes() {
     }
     // Każdy inny adres wpisany w przeglądarce prowadzi do strony konfiguracji.
     server.onNotFound([] {
-      server.sendHeader("Location", "http://192.168.4.1/");
+      server.sendHeader("Location", String("http://") + AP_IP.toString() + "/");
       server.send(302, "text/plain", "");
     });
   } else {
@@ -1861,21 +1865,20 @@ bool connectWifi() {
   return true;
 }
 
+String hotspotName() { return String(DEFAULT_NAME) + "-" + AP_IP.toString(); }
+
 void startAccessPoint(SetupReason reason) {
   apMode = true;
   setupReason = reason;
   WiFi.disconnect();
   WiFi.mode(WIFI_AP_STA);  // STA potrzebne do skanowania sieci
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-  char apName[20];
-  snprintf(apName, sizeof(apName), "Radio-%02X%02X", mac[4], mac[5]);
-  hotspotSsid = apName;
-  WiFi.softAP(apName);
+  hotspotSsid = hotspotName();
+  WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255, 255, 255, 0));
+  WiFi.softAP(hotspotSsid);
   dns.start(53, "*", WiFi.softAPIP());
   catchall::begin();  // strona konfiguracji także po wpisaniu dowolnego numeru IP
   if (MDNS.begin(deviceName.c_str())) MDNS.addService("http", "tcp", 80);  // http://<nazwa>.local także w hotspocie
-  Serial.printf("Tryb konfiguracji: połącz się z \"%s\" i otwórz http://%s\n", apName,
+  Serial.printf("Tryb konfiguracji: połącz się z \"%s\" i otwórz http://%s\n", hotspotSsid.c_str(),
                 WiFi.softAPIP().toString().c_str());
 }
 
