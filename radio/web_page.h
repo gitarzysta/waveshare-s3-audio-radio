@@ -1136,13 +1136,13 @@ function showNets(list){
 
 // reload: po restarcie radia czekaj, aż odpowie, i otwórz stronę (pod nowym adresem, jeśli strona
 // była otwarta po numerze IP, który się zmienia, albo po nazwie, która się zmienia).
-function wifiDone(msg,reload,newIp,newName){
+function wifiDone(msg,reload,newIp,newName,tab='#wifi'){
   $('doneMsg').textContent=msg;$('wifiDone').hidden=false;$('wifiDone').scrollIntoView({behavior:'smooth'});
   if(!reload)return;
   const byIp=/^[0-9.]+$/.test(location.hostname),target=byIp?newIp:newName,base=target?`http://${target}`:'';
   setTimeout(()=>{const t=setInterval(async()=>{try{
     await fetch(base+'/api/wifi',{cache:'no-store',mode:base?'no-cors':'cors'});
-    clearInterval(t);if(base)location.href=base+'/#wifi';else location.reload();
+    clearInterval(t);if(base)location.href=base+'/'+tab;else location.reload();
   }catch(e){}},2000)},6000);
 }
 
@@ -1173,7 +1173,7 @@ function joinWatch(ssid){
     a.onclick=e=>{
       e.preventDefault();a.onclick=e=>e.preventDefault();
       post('/api/wifi/finish').catch(()=>{});
-      wifiDone(T('wifi.join.switch','Closing the hotspot. The radio opens at {ip} once your phone is back on {net}.',{net:Q(ssid),ip:j.ip}),true,j.ip,j.ip);
+      wifiDone(T('wifi.join.switch','Closing the hotspot. The radio opens at {ip} once your phone is back on {net}.',{net:Q(ssid),ip:j.ip}),true,j.ip,j.ip,'');  // po konfiguracji od razu strona główna, nie zakładka Wi-Fi
     };
   },1000);
 }
