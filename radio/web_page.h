@@ -42,6 +42,8 @@ p{margin:6px 0}
 button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:8px 12px;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#joinLink[hidden]{display:none}
+section.joined>:not(#wifiDone){display:none!important}
 #joinLink{display:block;margin:10px 0 14px;padding:14px 10px;border-radius:12px;background:var(--accent);color:#fff;text-align:center;font-size:1.5em;font-weight:700;text-decoration:none;word-break:break-all}
 button.small{padding:4px 8px;font-size:13px}
 button.del{color:var(--danger);border-color:transparent;background:none;padding:8px}
@@ -474,11 +476,8 @@ if(DICT)document.documentElement.classList.add('i18n');
     <p class="muted" id="nameNote"></p>
   </div>
   <div class="card" id="wifiDone" hidden>
-    <h2 data-i="wifi.done">Saved</h2>
-    <div id="joinBox" hidden>
-      <p id="joinHead"></p>
-      <a id="joinLink"></a>
-    </div>
+    <h2 id="doneH" data-i="wifi.done">Saved</h2>
+    <a id="joinLink" hidden></a>
     <p id="doneMsg"></p>
   </div>
 </section>
@@ -1148,8 +1147,9 @@ function wifiDone(msg,reload,newIp,newName){
 // Hotspot: radio łączy się z wybraną siecią, a hotspot zostaje, aż strona pokaże wynik i adres radia
 // w nowej sieci. Dotknięcie adresu zamyka hotspot od razu (inaczej radio zamyka go samo po 2 minutach).
 function joinWatch(ssid){
-  $('joinBox').hidden=true;
-  const card=$('wifiDone');card.parentNode.prepend(card);  // wynik na samej górze strony
+  const card=$('wifiDone');
+  card.parentNode.prepend(card);  // wynik na samej górze strony
+  $('joinLink').hidden=true;
   wifiDone(T('wifi.join.wait','Connecting the radio to {net}…',{net:Q(ssid)}));
   let miss=0;
   const t=setInterval(async()=>{
@@ -1163,9 +1163,11 @@ function joinWatch(ssid){
       $('doneMsg').textContent=T('wifi.join.fail','Could not connect to {net}: {err}. Try again.',{net:Q(ssid),err:fw(j.error)});
       return;
     }
-    const a=$('joinLink');a.href=`http://${j.ip}/`;a.textContent=`http://${j.ip}`;$('joinBox').hidden=false;
-    $('joinHead').textContent=T('wifi.join.head','Connected to {net}. The radio’s address:',{net:Q(ssid)});
-    $('doneMsg').textContent=T('wifi.join.ok','Tap it to close the hotspot and open the radio. Otherwise the hotspot closes in 2 minutes.');
+    // Zostaje sam adres: reszta strony nie jest już potrzebna.
+    card.parentNode.classList.add('joined');
+    const a=$('joinLink');a.href=`http://${j.ip}/`;a.textContent=`http://${j.ip}`;a.hidden=false;
+    $('doneH').textContent=T('wifi.join.head','Connected to {net}',{net:Q(ssid)});
+    $('doneMsg').textContent=T('wifi.join.ok','Tap the address to open the radio.');
     a.onclick=e=>{
       e.preventDefault();a.onclick=e=>e.preventDefault();
       post('/api/wifi/finish').catch(()=>{});
