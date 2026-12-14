@@ -122,7 +122,7 @@ struct WriterStream : Stream {
 
 Writer uploadWriter;
 
-void downloadTask(void*) {
+Download runDownload() {
   HTTPClient http;
   NetworkClientSecure secure;
   NetworkClient plain;
@@ -159,7 +159,15 @@ void downloadTask(void*) {
     http.end();
   }
   Serial.printf("Plik Halloween: %s\n", ok ? "pobrany" : error.c_str());
-  dlState = ok ? Download::Ok : Download::Error;
+  return ok ? Download::Ok : Download::Error;
+}
+
+// vTaskDelete() nie wraca, więc obiekty lokalne zadania (HTTPClient, NetworkClientSecure, String)
+// nigdy by się nie zwolniły: każde uruchomienie gubiło kilka KB sterty. Dlatego praca jest
+// w osobnej funkcji, a zadanie tylko ją woła. Stan ustawia dopiero zadanie, po jej powrocie:
+// strona i radio reagują na zmianę stanu, a pamięć połączenia TLS ma być już wtedy wolna.
+void downloadTask(void*) {
+  dlState = runDownload();
   vTaskDelete(nullptr);
 }
 
