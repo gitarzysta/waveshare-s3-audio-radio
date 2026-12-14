@@ -28,6 +28,7 @@
 #include <Arduino.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
+#include <esp_wifi.h>
 #include <FFat.h>
 #include <Preferences.h>
 #include <WebServer.h>
@@ -2157,7 +2158,15 @@ void loop() {
   if (apMode) dns.processNextRequest();
   checkSetupIdle();
   tickJoin();
-  if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) ESP.restart();
+  if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) {
+    if (apMode) {
+      // Pożegnanie z gośćmi hotspotu: telefon od razu wraca do swojej sieci, zamiast przez kilka
+      // sekund czekać na sygnał hotspotu, którego już nie ma.
+      esp_wifi_deauth_sta(0);
+      delay(150);
+    }
+    ESP.restart();
+  }
   handleButtons();
   if (!apMode && mics::takeDoubleClap()) {
     Serial.println("Podwójne klaśnięcie");
