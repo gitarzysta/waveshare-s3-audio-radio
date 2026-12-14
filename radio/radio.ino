@@ -62,6 +62,9 @@ static const uint32_t SETUP_IDLE_RESTART_MS = 5 * 60 * 1000;  // hotspot bez go�
 // Adres hotspotu jest też w jego nazwie ("Radio " + adres): lista sieci Wi-Fi w telefonie od razu
 // mówi, co wpisać w przeglądarce. Adres łatwy do zapamiętania i spoza typowych sieci domowych.
 static const IPAddress AP_IP(10, 10, 10, 10);
+// Głośność radia bez zapisanych ustawień (0..21). Ma być wyraźnie słychać, że konfiguracja się udała:
+// 8 to przy krzywej głośności biblioteki ok. −41 dB, czyli prawie cisza; 16 to ok. −10 dB.
+static const uint8_t DEFAULT_VOLUME = 16;
 static const uint32_t RESTART_DELAY_MS = 1000;  // czas na wysłanie odpowiedzi przed restartem
 static const uint32_t JOIN_TIMEOUT_MS = 20000;     // próba połączenia z siecią wybraną w hotspocie
 static const uint32_t JOIN_SHOW_MS = 2 * 60 * 1000;  // tyle hotspot pokazuje adres radia w nowej sieci
@@ -148,7 +151,7 @@ String deviceName = DEFAULT_NAME;  // nazwa w sieci, klucz "host" w Preferences
 std::vector<Station> stations;
 int currentStation = 0;
 bool playing = false;  // stan zamierzony przez użytkownika
-uint8_t volume = 8;    // 0..21
+uint8_t volume = DEFAULT_VOLUME;  // 0..21
 bool apMode = false;
 // Dlaczego radio jest w trybie konfiguracji (zadeklarowane przed funkcjami ze względu na prototypy Arduino).
 enum class SetupReason : uint8_t { NoNetwork, ConnectFailed, Button };
@@ -2112,7 +2115,7 @@ void setup() {
   fsReady = FFat.begin(true);
   loadStations();
   currentStation = constrain(prefs.getInt("station", 0), 0, (int)stations.size() - 1);
-  volume = prefs.getUChar("volume", 8);
+  volume = prefs.getUChar("volume", DEFAULT_VOLUME);
   bool resume = prefs.getBool("playing", true);
   bool setupOnce = prefs.getBool("setupOnce", false);  // przytrzymany BOOT przed restartem
   if (setupOnce) prefs.remove("setupOnce");
