@@ -588,7 +588,7 @@ if(DICT)document.documentElement.classList.add('i18n');
     <ol>
       <li data-i="help.wifi1">Hold BOOT for 3 seconds — the radio restarts in setup mode (blue breathing LEDs).</li>
       <li data-i="help.wifi2">Connect your phone to the <code>Radio-XXXX</code> network (no password).</li>
-      <li data-i="help.wifi3">The setup page opens by itself; if it does not, go to <code>http://192.168.4.1</code>.</li>
+      <li data-i="help.wifi3">Open your browser and type any address, for example <code>radio.local</code>.</li>
       <li data-i="help.wifi4">Pick a network, enter the password and save. Saved networks, the station list and settings are kept.</li>
     </ol>
     <p class="muted" data-i="help.wifi.back">If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.</p>

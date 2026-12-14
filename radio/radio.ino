@@ -39,6 +39,7 @@
 
 #include "Audio.h"
 #include "board.h"
+#include "catchall.h"
 #include "i18n.h"
 #include "decoder_task.h"
 #include "leds.h"
@@ -1750,7 +1751,30 @@ void setupRoutes() {
       sendOk();
       restartAtMs = millis() + RESTART_DELAY_MS;
     });
-    // captive portal: każdy adres prowadzi do strony konfiguracji
+    // Telefon po połączeniu z siecią sprawdza, czy jest w niej internet, i gdy trafia na przekierowanie,
+    // otwiera stronę w okienku „zaloguj się do sieci”. To okienko znika razem z hotspotem, więc
+    // dotknięcie adresu radia nie mogłoby w nim otworzyć radia w sieci domowej. Dlatego te pytania
+    // dostają odpowiedź „jest internet”: okienka nie ma, telefon zostaje w hotspocie, a stronę
+    // otwiera się w zwykłej przeglądarce, wpisując dowolny adres (nazwy: DNS hotspotu, numery: catchall).
+    static const struct {
+      const char* path;
+      int code;
+      const char* type;
+      const char* body;
+    } PROBES[] = {
+        {"/generate_204", 204, "text/plain", ""},  // Android, Chrome
+        {"/gen_204", 204, "text/plain", ""},
+        {"/hotspot-detect.html", 200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"},  // Apple
+        {"/library/test/success.html", 200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"},
+        {"/connecttest.txt", 200, "text/plain", "Microsoft Connect Test"},  // Windows
+        {"/ncsi.txt", 200, "text/plain", "Microsoft NCSI"},
+        {"/success.txt", 200, "text/plain", "success\n"},  // Firefox
+        {"/check_network_status.txt", 200, "text/plain", "NetworkManager is online\n"},  // Linux
+    };
+    for (const auto& p : PROBES) {
+      server.on(p.path, HTTP_GET, [&p] { server.send(p.code, p.type, p.body); });
+    }
+    // Każdy inny adres wpisany w przeglądarce prowadzi do strony konfiguracji.
     server.onNotFound([] {
       server.sendHeader("Location", "http://192.168.4.1/");
       server.send(302, "text/plain", "");
@@ -1840,6 +1864,8 @@ void startAccessPoint(SetupReason reason) {
   hotspotSsid = apName;
   WiFi.softAP(apName);
   dns.start(53, "*", WiFi.softAPIP());
+  catchall::begin();  // strona konfiguracji także po wpisaniu dowolnego numeru IP
+  if (MDNS.begin(deviceName.c_str())) MDNS.addService("http", "tcp", 80);  // http://<nazwa>.local także w hotspocie
   Serial.printf("Tryb konfiguracji: połącz się z \"%s\" i otwórz http://%s\n", apName,
                 WiFi.softAPIP().toString().c_str());
 }

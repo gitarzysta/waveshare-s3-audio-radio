@@ -199,7 +199,7 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "help.wifi.info":"Najprościej w zakładce Wi-Fi. Gdy radio nie ma dostępu do żadnej zapamiętanej sieci (np. w nowym miejscu), samo wystawia hotspot. Można go też włączyć ręcznie:",
 "help.wifi1":"Przytrzymaj BOOT przez 3 sekundy — radio uruchomi się ponownie w trybie konfiguracji (niebieski oddech diod).",
 "help.wifi2":"Połącz telefon z siecią <code>Radio-XXXX</code> (bez hasła).",
-"help.wifi3":"Strona konfiguracji otworzy się sama, a jeśli nie, wejdź na <code>http://192.168.4.1</code>.",
+"help.wifi3":"Otwórz przeglądarkę i wpisz dowolny adres, na przykład <code>radio.local</code>.",
 "help.wifi4":"Wybierz sieć, wpisz hasło i zapisz. Zapisane sieci, lista stacji i ustawienia zostają.",
 "help.wifi.back":"Gdy przez 5 minut nikt nie jest połączony z hotspotem, radio samo wraca do zapamiętanych sieci.",
 
