@@ -1,6 +1,7 @@
-# Builds the ESP-IDF variant of the radio (idf/) so that it does not rot: nothing is released
-# from here. Linux, in Espressif's container. The Windows script has its own workflow
-# (idf-build-windows.yml), which runs only when the script changes.
+# Builds the ESP-IDF variant of the radio (idf/) on every change, as a check: this workflow
+# releases nothing (release.yml builds the releases, the same way). Linux, in Espressif's
+# container. The Windows script has its own workflow (idf-build-windows.yml), which runs only
+# when the script or tools/ino2cpp.py changes.
 #
 # When the core or a library is bumped in radio/sketch.yaml, idf/main/idf_component.yml,
 # idf/components/*/CMakeLists.txt and the core's values in idf/sdkconfig.defaults follow.

@@ -42,9 +42,10 @@ Windows (PowerShell). ESP-IDF does not build from a path with a space, so the sc
 .\scripts\build-radio-idf.ps1            # -Flash writes the program to COM8, keeping settings
 ```
 
-The workflow `.github/workflows/idf-build.yml` builds on Linux on every change to `idf/` or
-`radio/`; `idf-build-windows.yml` runs the Windows script when the script changes, or when
-started by hand. The versions of the core and the libraries are repeated here from
+Workflows in `.github/workflows/`: `idf-build.yml` builds on Linux on every change to `idf/`
+or `radio/`; `idf-build-windows.yml` runs the Windows script when the script or
+`tools/ino2cpp.py` changes, or when started by hand; `release.yml` builds the releases from
+here; `arduino-build.yml` checks that the sketch still compiles with arduino-cli. The versions of the core and the libraries are repeated here from
 `radio/sketch.yaml` (`main/idf_component.yml`, `components/*/CMakeLists.txt`, and the core's
 own settings at the top of `sdkconfig.defaults`); they have to be changed together.
 
