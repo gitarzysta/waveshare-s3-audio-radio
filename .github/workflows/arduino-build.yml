@@ -5,9 +5,9 @@ name: Build arduino-cli
 
 on:
   push:
-    paths: ['radio/**', '.github/workflows/arduino-build.yml']
+    paths: ['radio/**', 'idf/partitions.csv', 'tools/check_builds.py', '.github/workflows/arduino-build.yml']
   pull_request:
-    paths: ['radio/**', '.github/workflows/arduino-build.yml']
+    paths: ['radio/**', 'idf/partitions.csv', 'tools/check_builds.py', '.github/workflows/arduino-build.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,3 +34,8 @@ jobs:
 
       - name: Kompilacja
         run: arduino-cli compile --profile audio-board radio
+
+      # Build ESP-IDF powtarza wersje z radio/sketch.yaml i tablicę partycji rdzenia; rdzeń jest
+      # już pobrany, więc tu da się porównać także tablicę.
+      - name: Zgodność z buildem ESP-IDF
+        run: python3 tools/check_builds.py --arduino ~/.arduino15

@@ -48,6 +48,9 @@ or `radio/`; `idf-build-windows.yml` runs the Windows script when the script or
 here; `arduino-build.yml` checks that the sketch still compiles with arduino-cli. The versions of the core and the libraries are repeated here from
 `radio/sketch.yaml` (`main/idf_component.yml`, `components/*/CMakeLists.txt`, and the core's
 own settings at the top of `sdkconfig.defaults`); they have to be changed together.
+`tools/check_builds.py` compares the versions and the partition table and runs in these
+workflows, so a change made in one place only fails the build. The core's settings in
+`sdkconfig.defaults` are not checked by it.
 
 The first build downloads the Arduino core (component manager) and clones the Arduino
 libraries at the tags from `radio/sketch.yaml` into `components/<library>/<tag>`, checking

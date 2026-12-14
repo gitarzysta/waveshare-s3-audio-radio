@@ -80,6 +80,10 @@ jobs:
       - name: Tłumaczenia
         run: python3 tools/i18n.py
 
+      # Wersje rdzenia i bibliotek w idf/ muszą być tymi z radio/sketch.yaml.
+      - name: Zgodność buildów
+        run: python3 tools/check_builds.py
+
       # Obraz Espressifa z ESP-IDF, ten sam co w idf-build.yml. Wersję program dostaje przez
       # RADIO_VERSION (idf/main/CMakeLists.txt), bez dopisku "+idf". Pełny obraz składa esptool
       # z plików i adresów budowania (flash_args): bootloader 0x0, tablica partycji 0x8000,

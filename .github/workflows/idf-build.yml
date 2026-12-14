@@ -9,9 +9,9 @@ name: Build ESP-IDF
 
 on:
   push:
-    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', '.github/workflows/idf-build.yml']
+    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', 'tools/check_builds.py', '.github/workflows/idf-build.yml']
   pull_request:
-    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', '.github/workflows/idf-build.yml']
+    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', 'tools/check_builds.py', '.github/workflows/idf-build.yml']
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,7 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           . $IDF_PATH/export.sh
+          python3 tools/check_builds.py  # the versions here are the ones in radio/sketch.yaml
           idf.py -C idf build
           ls -l idf/build/radio.bin
       - uses: actions/upload-artifact@v4
