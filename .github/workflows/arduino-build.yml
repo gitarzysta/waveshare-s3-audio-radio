@@ -1,0 +1,36 @@
+# Sprawdza, że szkic dalej buduje się arduino-cli (profil w radio/sketch.yaml): tak się go buduje
+# i wgrywa lokalnie. Wydania powstają z ESP-IDF (release.yml), więc bez tego sprawdzenia budowanie
+# arduino-cli mogłoby się zepsuć niezauważone. Niczego nie publikuje.
+name: Build arduino-cli
+
+on:
+  push:
+    paths: ['radio/**', '.github/workflows/arduino-build.yml']
+  pull_request:
+    paths: ['radio/**', '.github/workflows/arduino-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arduino:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      # Rdzeń esp32 i biblioteki z profilu w radio/sketch.yaml (ok. 1 GB) — bez pamięci podręcznej
+      # każde budowanie pobierałoby je od nowa.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: arduino15-${{ runner.os }}-${{ hashFiles('radio/sketch.yaml') }}
+
+      # Każdy słownik (radio/i18n_*.h) musi mieć wszystkie klucze strony i te same zmienne.
+      - name: Tłumaczenia
+        run: python3 tools/i18n.py
+
+      - name: Kompilacja
+        run: arduino-cli compile --profile audio-board radio

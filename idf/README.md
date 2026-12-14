@@ -8,11 +8,12 @@ control over settings that the prebuilt Arduino core fixes, see the end of
 The partition layout, the settings in NVS and the files on FFat are the same in both builds,
 so they can be flashed over each other without losing settings.
 
-**Updates over the network.** The releases are arduino-cli images, and the updater in the
-sketch knows only those. An IDF image calls itself `<last release>+idf` (for example
-`1.5.0+idf`); the updater ignores what follows the `+`, so it shows this image as up to date
-with that release. When the next release comes it offers it, and installing it replaces the
-IDF build with the arduino-cli one (settings stay). To get back, flash the IDF image by cable.
+**Releases and updates over the network.** The releases are built from here
+([release.yml](../.github/workflows/release.yml)), with the release's version. A build made by
+hand calls itself `<last release>+idf` (for example `1.5.0+idf`); the updater ignores what
+follows the `+`, so it shows that image as up to date with the release and offers the next one
+when it comes. Releases up to 1.5.0 were arduino-cli images; updating between the two kinds
+works in both directions and keeps the settings, because the partition layout is the same.
 
 The sketch learns that it runs on this build from `RADIO_IDF_BUILD`, and then:
 
