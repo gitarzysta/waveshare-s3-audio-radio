@@ -33,7 +33,7 @@ Internet radio and other projects for the **[Waveshare ESP32-S3-AUDIO-Board](htt
 - Sleep timer, tone control (bass / mid / treble), recently played titles
 - Clap twice to play or stop. The detector subtracts the speaker's own output, because the speaker sits on the same board as the microphones
 - More than 20 LED effects, including a music visualizer and FFT spectrum
-- Up to 8 remembered Wi-Fi networks, each with optional static IP. The radio connects straight to the last one used and scans only when that fails, picking the known network with the best signal. If the signal stays very weak while the music keeps breaking up, it moves to a stronger known network. Setup hotspot `Radio-XXXX` at `http://192.168.4.1`
+- Up to 8 remembered Wi-Fi networks, each with optional static IP. The radio connects straight to the last one used and scans only when that fails, picking the known network with the best signal. If the signal stays very weak while the music keeps breaking up, it moves to a stronger known network. Setup hotspot whose name is the address to type in the browser (any other address opens the setup page too); after joining, the page shows a button with the radio's address in your network
 - Updates over Wi-Fi from GitHub releases (Status tab), including going back to an earlier version
 - Halloween mode: hide the board in a mask, and when someone speaks nearby it plays a scream, with the LEDs glowing like eyes in time with the sound
 - Buttons work like Bluetooth headphones: K1/+ and K3/- change the volume, hold them to change the station, K2/SET is play/stop (as printed on the board)
@@ -51,7 +51,7 @@ arduino-cli compile --profile audio-board radio
 arduino-cli upload --profile audio-board radio --port COM8
 ```
 
-Replace `COM8` with your port. On the first start the radio opens the `Radio-XXXX` hotspot. Connect to it, pick your network, and the radio is then at `http://radio.local`.
+Replace `COM8` with your port. On the first start the radio opens a hotspot whose name is `Radio` followed by an address. Connect to it, open your browser, type that address (any other works too) and pick your network: the page shows the address the radio got in that network, and tapping it closes the hotspot and opens the radio. The radio is then at that address and at `http://radio.local`.
 
 The partition scheme is `app3M_fat9M_16MB`: two 3 MB app slots for OTA updates and a 9 MB FFat partition. The FFat partition holds the station list, the spoken numbers and the Halloween sound.
 

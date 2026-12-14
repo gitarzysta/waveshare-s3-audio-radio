@@ -42,6 +42,9 @@ p{margin:6px 0}
 button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:8px 12px;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#joinLink[hidden]{display:none}
+section.joined>:not(#wifiDone){display:none!important}
+#joinLink{display:block;margin:10px 0 14px;padding:14px 10px;border-radius:12px;background:var(--accent);color:#fff;text-align:center;font-size:1.5em;font-weight:700;text-decoration:none;word-break:break-all}
 button.small{padding:4px 8px;font-size:13px}
 button.del{color:var(--danger);border-color:transparent;background:none;padding:8px}
 input[type=range]{flex:1;min-width:120px}
@@ -413,7 +416,7 @@ if(DICT)document.documentElement.classList.add('i18n');
       <tr><td data-i="led.sig1">Rainbow and R-G-B flashes</td><td data-i="led.sig1d">The radio has just been powered on.</td></tr>
       <tr><td data-i="led.sig2">Blue comet</td><td data-i="led.sig2d">Connecting to Wi-Fi or loading a station (from the number announcement to the first sounds). Then the chosen mode returns.</td></tr>
       <tr><td data-i="led.sig3">Orange comet</td><td data-i="led.sig3d">Stream trouble: loading takes over 8 s, the stream dropped and the radio is reconnecting, or the buffer ran empty and the music stutters.</td></tr>
-      <tr><td data-i="led.sig4">Blue breathing</td><td data-i="led.sig4d">Wi-Fi setup mode (hotspot <code>Radio-XXXX</code>).</td></tr>
+      <tr><td data-i="led.sig4">Blue breathing</td><td data-i="led.sig4d">Wi-Fi setup mode (hotspot <code class="apName">Radio …</code>).</td></tr>
       <tr><td data-i="led.sig5">Red pulsing</td><td data-i="led.sig5d">Battery below 10% (only when battery measurement is wired up).</td></tr>
     </table>
     <p class="muted" data-i="led.sig.off">In the Off mode these signals are off too, except the power-on animation.</p>
@@ -461,7 +464,7 @@ if(DICT)document.documentElement.classList.add('i18n');
       <p class="muted" id="passHint" hidden></p>
       <label class="row"><input type="checkbox" id="hiddenIn"> <span data-i="wifi.hidden">Hidden network (does not broadcast its name)</span></label>
       <button class="primary" data-i="wifi.saveJoin">Save and connect</button>
-      <p class="muted" data-i="wifi.join.info">The radio will restart and try this network first. If it does not answer, it connects to another saved one. Type a hidden network in by hand and tick the box above: the radio will try it even when it cannot see it.</p>
+      <p class="muted" id="joinInfo" data-i="wifi.join.info">The radio will restart and try this network first. If it does not answer, it connects to another saved one. Type a hidden network in by hand and tick the box above: the radio will try it even when it cannot see it.</p>
     </form>
   </div>
   <div class="card">
@@ -473,7 +476,8 @@ if(DICT)document.documentElement.classList.add('i18n');
     <p class="muted" id="nameNote"></p>
   </div>
   <div class="card" id="wifiDone" hidden>
-    <h2 data-i="wifi.done">Saved</h2>
+    <h2 id="doneH" data-i="wifi.done">Saved</h2>
+    <a id="joinLink" hidden></a>
     <p id="doneMsg"></p>
   </div>
 </section>
@@ -583,8 +587,8 @@ if(DICT)document.documentElement.classList.add('i18n');
     <p data-i="help.wifi.info">The easiest way is the Wi-Fi tab. When the radio cannot reach any saved network (e.g. in a new place), it opens a hotspot by itself. You can also start it by hand:</p>
     <ol>
       <li data-i="help.wifi1">Hold BOOT for 3 seconds — the radio restarts in setup mode (blue breathing LEDs).</li>
-      <li data-i="help.wifi2">Connect your phone to the <code>Radio-XXXX</code> network (no password).</li>
-      <li data-i="help.wifi3">The setup page opens by itself; if it does not, go to <code>http://192.168.4.1</code>.</li>
+      <li data-i="help.wifi2">Connect your phone to the <code class="apName">Radio …</code> network (no password).</li>
+      <li data-i="help.wifi3">Open your browser and type the number from that name: <code class="apAddr">…</code>.</li>
       <li data-i="help.wifi4">Pick a network, enter the password and save. Saved networks, the station list and settings are kept.</li>
     </ol>
     <p class="muted" data-i="help.wifi.back">If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.</p>
@@ -1046,6 +1050,8 @@ const localUrl=()=>`http://${wifi.name||'radio'}.local`;
 function renderName(){
   if(!nameTouched)$('nameIn').value=wifi.name||'';
   document.querySelectorAll('.helpHost').forEach(e=>e.textContent=localUrl());
+  document.querySelectorAll('.apName').forEach(e=>e.textContent=wifi.apName||'Radio …');
+  document.querySelectorAll('.apAddr').forEach(e=>e.textContent=wifi.apAddr||'…');
   $('nameNote').textContent=T('wifi.name.info','The radio is on the network at {url}, and with many routers also at http://{name}. If you have several radios, give each a different name. Allowed: letters a–z, digits and hyphens; an empty field restores “radio”.',
     {url:localUrl(),name:wifi.name||'radio'});
 }
@@ -1084,6 +1090,7 @@ function renderWifi(){
   const R={button:T('ap.button','Setup mode was started by holding BOOT. Saved networks are kept: you can add a new one or go back without changes (holding BOOT again does the same).'),
     failed:T('ap.failed','The radio could not connect to {list}. Check the router or choose another network.',{list}),
     none:T('ap.none','Choose the Wi-Fi network the radio should connect to.')};
+  if(wifi.ap)$('joinInfo').textContent=T('wifi.join.infoAp','The radio tries the network right away and shows its address here.');
   $('apReason').textContent=(R[wifi.reason]||'')+(wifi.saved.length?' '+T('ap.back','If nobody is connected to the hotspot for 5 minutes, the radio goes back to the saved networks by itself.'):'');
   $('apCancel').hidden=!wifi.saved.length;
   passHint();
@@ -1129,14 +1136,46 @@ function showNets(list){
 
 // reload: po restarcie radia czekaj, aż odpowie, i otwórz stronę (pod nowym adresem, jeśli strona
 // była otwarta po numerze IP, który się zmienia, albo po nazwie, która się zmienia).
-function wifiDone(msg,reload,newIp,newName){
+function wifiDone(msg,reload,newIp,newName,tab='#wifi'){
   $('doneMsg').textContent=msg;$('wifiDone').hidden=false;$('wifiDone').scrollIntoView({behavior:'smooth'});
   if(!reload)return;
   const byIp=/^[0-9.]+$/.test(location.hostname),target=byIp?newIp:newName,base=target?`http://${target}`:'';
   setTimeout(()=>{const t=setInterval(async()=>{try{
     await fetch(base+'/api/wifi',{cache:'no-store',mode:base?'no-cors':'cors'});
-    clearInterval(t);if(base)location.href=base+'/#wifi';else location.reload();
+    clearInterval(t);if(base)location.href=base+'/'+tab;else location.reload();
   }catch(e){}},2000)},6000);
+}
+
+// Hotspot: radio łączy się z wybraną siecią, a hotspot zostaje, aż strona pokaże wynik i adres radia
+// w nowej sieci. Dotknięcie adresu zamyka hotspot od razu (inaczej radio zamyka go samo po 2 minutach).
+function joinWatch(ssid){
+  const card=$('wifiDone');
+  card.parentNode.prepend(card);  // wynik na samej górze strony
+  $('joinLink').hidden=true;
+  wifiDone(T('wifi.join.wait','Connecting the radio to {net}…',{net:Q(ssid)}));
+  let miss=0;
+  const t=setInterval(async()=>{
+    let j;try{j=(await (await fetch('/api/wifi',{cache:'no-store'})).json()).join;miss=0}catch(e){
+      // Hotspot zamilkł na dłużej: telefon go opuścił albo radio musiało go zamknąć (sieć z adresami hotspotu).
+      if(++miss===12)$('doneMsg').textContent=T('wifi.join.lost','The hotspot stopped answering. Connect your phone to {net} and open {url}.',{net:Q(ssid),url:localUrl()});
+      return}
+    if(!j||j.state==='connecting')return;
+    clearInterval(t);
+    if(j.state!=='connected'){
+      $('doneMsg').textContent=T('wifi.join.fail','Could not connect to {net}: {err}. Try again.',{net:Q(ssid),err:fw(j.error)});
+      return;
+    }
+    // Zostaje sam adres: reszta strony nie jest już potrzebna.
+    card.parentNode.classList.add('joined');
+    const a=$('joinLink');a.href=`http://${j.ip}/`;a.textContent=`http://${j.ip}`;a.hidden=false;
+    $('doneH').textContent=T('wifi.join.head','Connected to {net}',{net:Q(ssid)});
+    $('doneMsg').textContent=T('wifi.join.ok','Tap the address to open the radio.');
+    a.onclick=e=>{
+      e.preventDefault();a.onclick=e=>e.preventDefault();
+      post('/api/wifi/finish').catch(()=>{});
+      wifiDone(T('wifi.join.switch','Closing the hotspot. The radio opens at {ip} once your phone is back on {net}.',{net:Q(ssid),ip:j.ip}),true,j.ip,j.ip,'');  // po konfiguracji od razu strona główna, nie zakładka Wi-Fi
+    };
+  },1000);
 }
 
 function renderIp(){
@@ -1188,7 +1227,7 @@ $('wifiForm').onsubmit=async e=>{
   }
   const r=await (await post('/api/wifi',d)).json();
   if(r.error){alert(failMsg('err.notSaved','Not saved: {err}',r.error));return}
-  if(apMode)wifiDone(T('wifi.done.ap','The radio is connecting to the network {net}. Connect your phone to the same network and open {url}.',{net:Q(ssid),url:localUrl()}));
+  if(apMode)joinWatch(ssid);
   else wifiDone(T('wifi.done.sta','The radio is restarting and connecting to the network {net}. This page refreshes by itself when the radio is back (up to about 40 s). If your phone is on a different network, switch it and open {url}.',
     {net:Q(ssid),url:localUrl()}),true);
 };

@@ -12,8 +12,8 @@
 // Przy starcie i zmianie stacji radio wypowiada jej numer (nagrania 1..40 wbudowane w firmware,
 // przy starcie zapisywane na partycję FFat; stacje 41..99 grają bez zapowiedzi). Od wybrania stacji do pierwszych dźwięków
 // diody pokazują niebieską kometę.
-// Bez zapisanej sieci (albo gdy połączenie się nie uda) radio wystawia hotspot "Radio-XXXX",
-// a konfiguracja Wi-Fi jest pod http://192.168.4.1. Sieć można też zmienić na stronie (zakładka Wi-Fi).
+// Bez zapisanej sieci (albo gdy połączenie się nie uda) radio wystawia hotspot, którego nazwa kończy
+// się adresem do wpisania w przeglądarce (AP_IP). Sieć można też zmienić na stronie (zakładka Wi-Fi).
 // Radio pamięta dwie sieci: ostatnio użytą i poprzednią, więc literówka w haśle nowej sieci
 // nie odcina go od internetu. Każda z nich może mieć stały adres IP zamiast DHCP.
 // Budzik (czas z NTP): świt na diodach przed czasem, stacja z narastającą głośnością, a gdy
@@ -28,6 +28,7 @@
 #include <Arduino.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
+#include <esp_wifi.h>
 #include <FFat.h>
 #include <Preferences.h>
 #include <WebServer.h>
@@ -38,6 +39,7 @@
 
 #include "Audio.h"
 #include "board.h"
+#include "catchall.h"
 #include "i18n.h"
 #include "decoder_task.h"
 #include "leds.h"
@@ -57,7 +59,15 @@ static const uint32_t LOADING_SLOW_MS = 8000;      // dłuższe ładowanie = kł
 static const uint32_t SLOW_STREAM_SHOW_MS = 3000;  // „slow stream” przychodzi co 2 s, póki bufor pusty
 static const uint32_t WIFI_SETUP_PRESS_MS = 3000;
 static const uint32_t SETUP_IDLE_RESTART_MS = 5 * 60 * 1000;  // hotspot bez gości = ponowna próba Wi-Fi
+// Adres hotspotu jest też w jego nazwie ("Radio " + adres): lista sieci Wi-Fi w telefonie od razu
+// mówi, co wpisać w przeglądarce. Adres łatwy do zapamiętania i spoza typowych sieci domowych.
+static const IPAddress AP_IP(10, 10, 10, 10);
+// Głośność radia bez zapisanych ustawień (0..21). Ma być słychać, że konfiguracja się udała, ale bez
+// straszenia: 8 to przy krzywej głośności biblioteki ok. −41 dB, czyli prawie cisza; 12 to ok. −25 dB.
+static const uint8_t DEFAULT_VOLUME = 12;
 static const uint32_t RESTART_DELAY_MS = 1000;  // czas na wysłanie odpowiedzi przed restartem
+static const uint32_t JOIN_TIMEOUT_MS = 20000;     // próba połączenia z siecią wybraną w hotspocie
+static const uint32_t JOIN_SHOW_MS = 2 * 60 * 1000;  // tyle hotspot pokazuje adres radia w nowej sieci
 static const uint32_t STREAM_STATS_MS = 1000;
 static const uint32_t LEVELS_AWAKE_MS = 5000;  // pomiar wyjścia trwa, póki strona pyta o poziomy
 static const uint32_t LEVELS_STALE_MS = 500;
@@ -141,7 +151,7 @@ String deviceName = DEFAULT_NAME;  // nazwa w sieci, klucz "host" w Preferences
 std::vector<Station> stations;
 int currentStation = 0;
 bool playing = false;  // stan zamierzony przez użytkownika
-uint8_t volume = 8;    // 0..21
+uint8_t volume = DEFAULT_VOLUME;  // 0..21
 bool apMode = false;
 // Dlaczego radio jest w trybie konfiguracji (zadeklarowane przed funkcjami ze względu na prototypy Arduino).
 enum class SetupReason : uint8_t { NoNetwork, ConnectFailed, Button };
@@ -150,6 +160,13 @@ String wifiSsid;           // sieć, z którą radio jest połączone
 String hotspotSsid;        // nazwa hotspotu w trybie konfiguracji
 bool wifiStatic = false;   // bieżąca sieć ma stały adres IP
 uint32_t restartAtMs = 0;  // zaplanowany restart (0 = brak)
+
+// Łączenie z siecią wybraną w hotspocie: hotspot zostaje, a strona pokazuje wynik i adres radia
+// w nowej sieci (nazwa <nazwa>.local nie wszędzie działa). Dopiero potem restart do zwykłej pracy.
+enum class Join : uint8_t { Idle, Connecting, Connected, Failed };
+Join joinState = Join::Idle;
+String joinSsid, joinError;
+uint32_t joinSinceMs = 0;  // początek próby albo chwila połączenia
 
 uint32_t lastStreamOkMs = 0;
 int battery = -1;
@@ -1422,7 +1439,8 @@ void handleScan() {
 
 void handleWifiInfo() {
   static const char* REASONS[] = {"none", "failed", "button"};
-  String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"name\":\"" + deviceName + "\",\"connected\":\"" +
+  String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"name\":\"" + deviceName + "\",\"apName\":\"" + hotspotName() +
+                "\",\"apAddr\":\"" + AP_IP.toString() + "\",\"connected\":\"" +
                 jsonEscape(wifiSsid) + "\",\"saved\":[";
   const auto& nets = wifinet::networks();
   for (size_t i = 0; i < nets.size(); i++) {
@@ -1434,6 +1452,12 @@ void handleWifiInfo() {
           "\",\"connectMs\":" + wifinet::connectMs() + ",\"rssiAvg\":" + wifinet::averageRssi();
   json += String(",\"failed\":\"") + jsonEscape(wifinet::lastFailed()) + "\",\"hotspot\":\"" + hotspotSsid +
           "\",\"reason\":\"" + REASONS[(int)setupReason] + "\"";
+  if (apMode) {
+    static const char* JOIN[] = {"idle", "connecting", "connected", "failed"};
+    json += String(",\"join\":{\"state\":\"") + JOIN[(int)joinState] + "\",\"ssid\":\"" + jsonEscape(joinSsid) +
+            "\",\"ip\":\"" + (joinState == Join::Connected ? WiFi.localIP().toString() : String()) +
+            "\",\"error\":\"" + joinError + "\"}";
+  }
   if (!apMode) {
     json += String(",\"static\":") + (wifiStatic ? "true" : "false") +
             ",\"ip\":\"" + WiFi.localIP().toString() + "\",\"mask\":\"" + WiFi.subnetMask().toString() +
@@ -1450,9 +1474,61 @@ void handleSaveWifi() {
   if (!pass.isEmpty() && (pass.length() < 8 || pass.length() > 64)) return sendError("a Wi-Fi password has 8 to 64 characters");
   String err;
   if (!wifinet::remember(ssid, pass, server.arg("hidden") == "1", err)) return sendError(err.c_str());
+  if (apMode) {  // hotspot zostaje do czasu, aż strona pokaże wynik
+    sendOk();
+    startJoin(ssid);
+    return;
+  }
   Serial.printf("Nowa sieć Wi-Fi \"%s\", restart\n", ssid.c_str());
   sendOk();
   restartAtMs = millis() + RESTART_DELAY_MS;
+}
+
+// Hotspot i klient Wi-Fi działają naraz (WIFI_AP_STA); hotspot przechodzi przy tym na kanał routera,
+// telefon zwykle idzie za nim sam.
+void startJoin(const String& ssid) {
+  int i = wifinet::find(ssid);
+  if (i < 0) return;
+  const wifinet::Network& n = wifinet::networks()[i];
+  wifinet::IpConfig c;
+  WiFi.disconnect();
+  if (!n.ipcfg.isEmpty() && wifinet::parseIpConfig(n.ipcfg, c)) WiFi.config(c.ip, c.gw, c.mask, c.dns);
+  else WiFi.config(IPAddress(), IPAddress(), IPAddress());
+  WiFi.begin(n.ssid.c_str(), n.pass.isEmpty() ? nullptr : n.pass.c_str());
+  joinSsid = ssid;
+  joinError = "";
+  joinState = Join::Connecting;
+  joinSinceMs = millis();
+  Serial.printf("Hotspot: łączę z \"%s\"\n", ssid.c_str());
+}
+
+void tickJoin() {
+  if (!apMode || joinState == Join::Idle || joinState == Join::Failed) return;
+  uint32_t now = millis();
+  if (joinState == Join::Connecting) {
+    if (WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress()) {
+      IPAddress me = WiFi.localIP(), mask = WiFi.subnetMask(), ap = WiFi.softAPIP();
+      Serial.printf("Hotspot: połączono z \"%s\", adres %s\n", joinSsid.c_str(), me.toString().c_str());
+      if (((uint32_t)me & (uint32_t)mask) == ((uint32_t)ap & (uint32_t)mask)) {
+        // Sieć ma te same adresy co hotspot: odpowiedzi do telefonu szłyby w złą stronę, więc
+        // hotspotu nie da się utrzymać. Strona sama zauważy, że zamilkł, i pokaże, co dalej.
+        Serial.println("Hotspot: sieć używa adresów hotspotu, restart od razu");
+        restartAtMs = now;
+        joinState = Join::Idle;
+        return;
+      }
+      joinState = Join::Connected;
+      joinSinceMs = now;
+    } else if (now - joinSinceMs > JOIN_TIMEOUT_MS) {
+      joinError = "wrong password, or the network is out of range";
+      joinState = Join::Failed;
+      WiFi.disconnect();  // bez tego klient dalej szuka sieci po kanałach i zrywa hotspot
+      Serial.printf("Hotspot: nie połączono z \"%s\": %s\n", joinSsid.c_str(), joinError.c_str());
+    }
+  } else if (!restartAtMs && now - joinSinceMs > JOIN_SHOW_MS) {
+    Serial.println("Hotspot: koniec pokazywania adresu, restart");
+    restartAtMs = now;
+  }
 }
 
 // Stały adres albo DHCP dla zapamiętanej sieci; dla bieżącej sieci radio od razu się restartuje.
@@ -1656,7 +1732,16 @@ void setupRoutes() {
   server.on("/favicon.svg", HTTP_GET, sendFavicon);
   server.on("/favicon.ico", HTTP_GET, sendFavicon);
   // Ta sama strona w obu trybach; w trybie konfiguracji pokazuje tylko zakładkę Wi-Fi.
-  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", INDEX_HTML); });
+  server.on("/", HTTP_GET, [] {
+    if (apMode && !allowedHost(server.hostHeader())) {
+      // Wpisana dowolna nazwa (np. a.com): strona pod nią nie mogłaby niczego zapisać, bo
+      // blockCrossSite odrzuca POST spod obcej domeny. Dlatego przenosi się pod adres hotspotu.
+      server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/");
+      server.send(302, "text/plain", "");
+      return;
+    }
+    server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
+  });
   // Słowniki tłumaczeń strony (też w trybie konfiguracji, bo strona jest ta sama).
   for (const I18nLang& l : I18N_LANGS) {
     const char* json = l.json;
@@ -1676,9 +1761,38 @@ void setupRoutes() {
       sendOk();
       restartAtMs = millis() + RESTART_DELAY_MS;
     });
-    // captive portal: każdy adres prowadzi do strony konfiguracji
+    // Strona pokazała adres radia w nowej sieci: hotspot nie jest już potrzebny.
+    server.on("/api/wifi/finish", HTTP_POST, [] {
+      if (joinState != Join::Connected) return sendError("the radio is not connected to a network yet");
+      sendOk();
+      restartAtMs = millis() + RESTART_DELAY_MS;
+    });
+    // Telefon po połączeniu z siecią sprawdza, czy jest w niej internet, i gdy trafia na przekierowanie,
+    // otwiera stronę w okienku „zaloguj się do sieci”. To okienko znika razem z hotspotem, więc
+    // dotknięcie adresu radia nie mogłoby w nim otworzyć radia w sieci domowej. Dlatego te pytania
+    // dostają odpowiedź „jest internet”: okienka nie ma, telefon zostaje w hotspocie, a stronę
+    // otwiera się w zwykłej przeglądarce, wpisując dowolny adres (nazwy: DNS hotspotu, numery: catchall).
+    static const struct {
+      const char* path;
+      int code;
+      const char* type;
+      const char* body;
+    } PROBES[] = {
+        {"/generate_204", 204, "text/plain", ""},  // Android, Chrome
+        {"/gen_204", 204, "text/plain", ""},
+        {"/hotspot-detect.html", 200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"},  // Apple
+        {"/library/test/success.html", 200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"},
+        {"/connecttest.txt", 200, "text/plain", "Microsoft Connect Test"},  // Windows
+        {"/ncsi.txt", 200, "text/plain", "Microsoft NCSI"},
+        {"/success.txt", 200, "text/plain", "success\n"},  // Firefox
+        {"/check_network_status.txt", 200, "text/plain", "NetworkManager is online\n"},  // Linux
+    };
+    for (const auto& p : PROBES) {
+      server.on(p.path, HTTP_GET, [&p] { server.send(p.code, p.type, p.body); });
+    }
+    // Każdy inny adres wpisany w przeglądarce prowadzi do strony konfiguracji.
     server.onNotFound([] {
-      server.sendHeader("Location", "http://192.168.4.1/");
+      server.sendHeader("Location", String("http://") + AP_IP.toString() + "/");
       server.send(302, "text/plain", "");
     });
   } else {
@@ -1754,19 +1868,20 @@ bool connectWifi() {
   return true;
 }
 
+String hotspotName() { return String("Radio ") + AP_IP.toString(); }
+
 void startAccessPoint(SetupReason reason) {
   apMode = true;
   setupReason = reason;
   WiFi.disconnect();
   WiFi.mode(WIFI_AP_STA);  // STA potrzebne do skanowania sieci
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-  char apName[20];
-  snprintf(apName, sizeof(apName), "Radio-%02X%02X", mac[4], mac[5]);
-  hotspotSsid = apName;
-  WiFi.softAP(apName);
+  hotspotSsid = hotspotName();
+  WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255, 255, 255, 0));
+  WiFi.softAP(hotspotSsid);
   dns.start(53, "*", WiFi.softAPIP());
-  Serial.printf("Tryb konfiguracji: połącz się z \"%s\" i otwórz http://%s\n", apName,
+  catchall::begin();  // strona konfiguracji także po wpisaniu dowolnego numeru IP
+  if (MDNS.begin(deviceName.c_str())) MDNS.addService("http", "tcp", 80);  // http://<nazwa>.local także w hotspocie
+  Serial.printf("Tryb konfiguracji: połącz się z \"%s\" i otwórz http://%s\n", hotspotSsid.c_str(),
                 WiFi.softAPIP().toString().c_str());
 }
 
@@ -1778,6 +1893,7 @@ void checkSetupIdle() {
   uint32_t now = millis();
   if (!apMode || now - lastCheck < 1000) return;
   lastCheck = now;
+  if (joinState == Join::Connecting || joinState == Join::Connected) lastGuestMs = now;  // tym rządzi tickJoin()
   if (lastGuestMs == 0 || WiFi.softAPgetStationNum() > 0) lastGuestMs = now;
   else if (now - lastGuestMs > SETUP_IDLE_RESTART_MS && !wifinet::empty()) {
     Serial.println("Nikt nie konfiguruje Wi-Fi – ponawiam łączenie z zapisaną siecią");
@@ -1999,7 +2115,7 @@ void setup() {
   fsReady = FFat.begin(true);
   loadStations();
   currentStation = constrain(prefs.getInt("station", 0), 0, (int)stations.size() - 1);
-  volume = prefs.getUChar("volume", 8);
+  volume = prefs.getUChar("volume", DEFAULT_VOLUME);
   bool resume = prefs.getBool("playing", true);
   bool setupOnce = prefs.getBool("setupOnce", false);  // przytrzymany BOOT przed restartem
   if (setupOnce) prefs.remove("setupOnce");
@@ -2082,7 +2198,16 @@ void loop() {
   webTime.add(micros() - t0);
   if (apMode) dns.processNextRequest();
   checkSetupIdle();
-  if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) ESP.restart();
+  tickJoin();
+  if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) {
+    if (apMode) {
+      // Pożegnanie z gośćmi hotspotu: telefon od razu wraca do swojej sieci, zamiast przez kilka
+      // sekund czekać na sygnał hotspotu, którego już nie ma.
+      esp_wifi_deauth_sta(0);
+      delay(150);
+    }
+    ESP.restart();
+  }
   handleButtons();
   if (!apMode && mics::takeDoubleClap()) {
     Serial.println("Podwójne klaśnięcie");
