@@ -7,7 +7,10 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
-CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# PSRAM is required at boot. With SPIRAM_IGNORE_NOTFOUND ESP-IDF has to assume PSRAM may be
+# missing, so it ignores SPIRAM_TRY_ALLOCATE_WIFI_LWIP and keeps the Wi-Fi and lwIP buffers in
+# internal RAM with the small limits of a board without PSRAM.
+# CONFIG_SPIRAM_IGNORE_NOTFOUND is not set
 # CONFIG_SPIRAM_MEMTEST is not set
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 
@@ -95,13 +98,27 @@ CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
 
 # ---- Where this build differs from the Arduino core on purpose ----
 # The core's TCP receive window is 5760 bytes (4 segments), which stalls 320 kb/s streams
-# on links with any delay. 64 KB is the largest window without window scaling; the buffers
-# live in PSRAM.
-CONFIG_LWIP_TCP_WND_DEFAULT=65535
-CONFIG_LWIP_TCP_RECVMBOX_SIZE=64
-# Room for a whole window of segments in the Wi-Fi driver (the default 32 buffers hold about
-# 46 KB); with CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP they come from PSRAM.
-CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
+# on links with any delay. A window lets through at most one window per round trip, so 64 KB
+# (the largest without window scaling) gives 4 Mbit/s at 110 ms and 2.8 at 190 ms; with loss
+# the stream has little room to catch up. 256 KB with window scaling (scale 3); the window and
+# the Wi-Fi and lwIP buffers live in PSRAM (about 290 KB at full use).
+CONFIG_LWIP_WND_SCALE=y
+CONFIG_LWIP_TCP_RCV_SCALE=3
+CONFIG_LWIP_TCP_WND_DEFAULT=262144
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=256
+CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=128
+# Room in the Wi-Fi driver for bursts of a big window (the default 32 buffers hold about 46 KB)
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=128
+# Every received frame is copied out of the Wi-Fi driver into a heap buffer (PSRAM) and the
+# driver's buffer is freed at once. Without the copy, segments that wait for a lost one keep
+# driver buffers, so ESP-IDF keeps only 4 of them; the rest of the window is thrown away and
+# sent again, and at 320 kb/s with ~170 ms round trip that empties the audio buffer. With the
+# copy nothing has to be thrown away (the TCP window is the limit). Measured with packet loss
+# and jitter on a 173 ms link: 5% loss 3 reconnects in 5 min to 0, 10 ms jitter 6 to 1, the
+# server resends 1.1 packets per lost one instead of 3.7; idle receive throughput 6 to 20 Mbit/s.
+# Costs about 36 us per received packet (0.24% of a core at 320 kb/s).
+CONFIG_LWIP_L2_TO_L3_COPY=y
+CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=0
 # TLS buffers from PSRAM: a second HTTPS connection fits next to an HTTPS stream
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # 64-byte data cache lines (the default is 32): everything in PSRAM is reached through the
