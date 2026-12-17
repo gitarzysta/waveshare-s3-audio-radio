@@ -22,6 +22,11 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # the core does not build with every default warning turned into an error
 CONFIG_LIBC_NEWLIB=y
 CONFIG_COMPILER_DISABLE_DEFAULT_ERRORS=y
+# ESP-IDF 6 moved the FreeRTOS and ring buffer code from RAM to flash by default. Kept in RAM as
+# before: in flash the radio needs more of both cores for the same station (measured on MP3
+# 320 kb/s: decoder core 51% -> 56%, the other core 34% -> 44%); costs 11 KB of internal RAM.
+CONFIG_FREERTOS_IN_IRAM=y
+CONFIG_RINGBUF_IN_IRAM=y
 CONFIG_AUTOSTART_ARDUINO=y
 CONFIG_ARDUHAL_ESP_LOG=y
 CONFIG_FREERTOS_HZ=1000
