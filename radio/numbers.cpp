@@ -4,7 +4,7 @@
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
 #include <Preferences.h>
-#include <mbedtls/sha256.h>
+#include <SHA2Builder.h>
 #include <vector>
 
 #include "ota.h"              // REPO_URL, wspólny adres repozytorium
@@ -199,9 +199,8 @@ bool downloadPack(HTTPClient& http, const String& tmp) {
   NetworkClient* in = http.getStreamPtr();
   File out = FFat.open(tmp, "w");
   if (!out) { error = "no space on FFat"; return false; }
-  mbedtls_sha256_context sha;
-  mbedtls_sha256_init(&sha);
-  mbedtls_sha256_starts(&sha, 0);
+  SHA256Builder sha;
+  sha.begin();
   static uint8_t buf[2048];
   uint32_t lastData = millis();
   bool ok = true;
@@ -210,7 +209,7 @@ bool downloadPack(HTTPClient& http, const String& tmp) {
     if (avail) {
       size_t n = in->readBytes(buf, min(min(avail, sizeof(buf)), dlSize - written));
       if (n && out.write(buf, n) != n) { error = "FFat write error"; ok = false; break; }
-      mbedtls_sha256_update(&sha, buf, n);
+      sha.add(buf, n);
       written += n;
       lastData = millis();
     } else if (!http.connected()) { error = "connection lost during download"; ok = false; break; }
@@ -219,8 +218,8 @@ bool downloadPack(HTTPClient& http, const String& tmp) {
   }
   out.close();
   uint8_t digest[32];
-  mbedtls_sha256_finish(&sha, digest);
-  mbedtls_sha256_free(&sha);
+  sha.calculate();
+  sha.getBytes(digest);
   if (!ok) return false;
   char hex[65];
   for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
