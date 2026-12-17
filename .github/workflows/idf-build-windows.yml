@@ -27,10 +27,10 @@ jobs:
       - name: Install ESP-IDF
         shell: pwsh
         run: |
-          git clone --quiet --depth 1 --branch v5.5.5 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git C:\esp\esp-idf-v5.5.5
-          C:\esp\esp-idf-v5.5.5\install.ps1 esp32s3
+          git clone --quiet --depth 1 --branch v6.1.1 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git C:\esp\esp-idf-v6.1.1
+          C:\esp\esp-idf-v6.1.1\install.ps1 esp32s3
       - name: Build
         shell: pwsh
         run: |
-          & ".\Smart spiker\scripts\build-radio-idf.ps1" -IdfPath "C:\esp\esp-idf-v5.5.5" -WorkDir "C:\esp\work\radio-idf"
+          & ".\Smart spiker\scripts\build-radio-idf.ps1" -IdfPath "C:\esp\esp-idf-v6.1.1" -WorkDir "C:\esp\work\radio-idf"
           Get-Item ".\Smart spiker\firmware\radio-idf-app.bin"

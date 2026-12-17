@@ -8,7 +8,7 @@
 # Usage:  .\scripts\build-radio-idf.ps1
 #         .\scripts\build-radio-idf.ps1 -Flash            (app only, keeps settings; COM8)
 param(
-    [string]$IdfPath = "C:\esp\esp-idf-v5.5.5",
+    [string]$IdfPath = "C:\esp\esp-idf-v6.1.1",
     [string]$WorkDir = "C:\esp\work\radio-idf",
     [string]$Port = "COM8",
     [switch]$Flash
