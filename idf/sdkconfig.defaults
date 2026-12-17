@@ -98,10 +98,9 @@ CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
 
 # ---- Where this build differs from the Arduino core on purpose ----
 # The core's TCP receive window is 5760 bytes (4 segments), which stalls 320 kb/s streams
-# on links with any delay. A window lets through at most one window per round trip, so 64 KB
-# (the largest without window scaling) gives 4 Mbit/s at 110 ms and 2.8 at 190 ms; with loss
-# the stream has little room to catch up. 256 KB with window scaling (scale 3); the window and
-# the Wi-Fi and lwIP buffers live in PSRAM (about 290 KB at full use).
+# on links with any delay. A window lets through at most one window per round trip, so on long
+# paths a bigger one helps the stream catch up after a dropout: 256 KB with window scaling;
+# the window and the Wi-Fi and lwIP buffers live in PSRAM.
 CONFIG_LWIP_WND_SCALE=y
 CONFIG_LWIP_TCP_RCV_SCALE=3
 CONFIG_LWIP_TCP_WND_DEFAULT=262144
@@ -112,11 +111,8 @@ CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=128
 # Every received frame is copied out of the Wi-Fi driver into a heap buffer (PSRAM) and the
 # driver's buffer is freed at once. Without the copy, segments that wait for a lost one keep
 # driver buffers, so ESP-IDF keeps only 4 of them; the rest of the window is thrown away and
-# sent again, and at 320 kb/s with ~170 ms round trip that empties the audio buffer. With the
-# copy nothing has to be thrown away (the TCP window is the limit). Measured with packet loss
-# and jitter on a 173 ms link: 5% loss 3 reconnects in 5 min to 0, 10 ms jitter 6 to 1, the
-# server resends 1.1 packets per lost one instead of 3.7; idle receive throughput 6 to 20 Mbit/s.
-# Costs about 36 us per received packet (0.24% of a core at 320 kb/s).
+# sent again, and on a long path that can empty the audio buffer. With the copy nothing has
+# to be thrown away (the TCP window is the limit); the copy itself costs very little.
 CONFIG_LWIP_L2_TO_L3_COPY=y
 CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=0
 # TLS buffers from PSRAM: a second HTTPS connection fits next to an HTTPS stream
@@ -125,9 +121,8 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # data cache, and longer lines fetch more per miss. Costs no memory; the decoder needs about
 # 5 points less of its core on HE-AAC (86% to 82% on a 48 kb/s station), 1 on MP3.
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
-# 32 KB instruction cache (the default is 16): CPU while playing MP3 320 drops from 39%/52%
-# to 26%/42% (core 0/core 1) for 16 KB of internal RAM. A 64 KB data cache would cost
-# another 32 KB and saves almost nothing.
+# 32 KB instruction cache (the default is 16): noticeably less CPU while playing, for 16 KB of
+# internal RAM. A 64 KB data cache would cost another 32 KB and saves almost nothing.
 CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
 # Bluetooth is not used by the sketch
 # CONFIG_BT_ENABLED is not set
