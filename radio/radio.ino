@@ -1572,7 +1572,7 @@ bool validDeviceName(const String& name) {
 
 void handleTimezone() {
   String error;
-  if (!tz::set(server.arg("name"), server.arg("auto") == "1", error)) return sendError(error.c_str());
+  if (!tz::set(server.arg("name"), error)) return sendError(error.c_str());
   server.send(200, "application/json", tz::json());
 }
 
@@ -2227,7 +2227,7 @@ void loop() {
   tickSleep();
   tickScare();
   ota::tick(!apMode && WiFi.isConnected());
-  tz::tick(!apMode && WiFi.isConnected());
+  tz::tick();
   bool streamBad = streamTrouble || (slowStreamMs && millis() - slowStreamMs < 60000);
   if (!apMode && !ota::busy() && !restartAtMs && wifinet::tick(playing, streamBad)) {
     // Stan „gra” zostaje zapisany, więc po restarcie z lepszą siecią radio gra dalej.
