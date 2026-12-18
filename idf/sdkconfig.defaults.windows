@@ -1,0 +1,2 @@
+# Added to sdkconfig.defaults when the build runs on Windows, see CMakeLists.txt
+# CONFIG_APP_REPRODUCIBLE_BUILD is not set
