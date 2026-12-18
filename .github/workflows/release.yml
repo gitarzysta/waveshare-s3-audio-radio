@@ -94,6 +94,11 @@ jobs:
             espressif/idf:v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2 \
             bash -c 'git config --global --add safe.directory "*" && idf.py -C idf build &&
                      cd idf/build && esptool.py --chip esp32s3 merge_bin -o radio-full.bin @flash_args'
+          # Źródła muszą być dokładnie tym commitem: zmieniony albo nowy plik w repozytorium
+          # oznacza, że wydania nie da się odtworzyć z tagu.
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Budowanie zmieniło pliki repozytorium"; git status --short; exit 1
+          fi
 
       - name: Pliki wydania
         run: |
