@@ -124,6 +124,10 @@ CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 # 32 KB instruction cache (the default is 16): noticeably less CPU while playing, for 16 KB of
 # internal RAM. A 64 KB data cache would cost another 32 KB and saves almost nothing.
 CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
+# The same sources give the same image, wherever and whenever they are built: no build time in
+# the image header, no build paths in the code and the debug information. (__DATE__ and __TIME__
+# in the sketch follow SOURCE_DATE_EPOCH, which the release workflow sets to the commit's time.)
+CONFIG_APP_REPRODUCIBLE_BUILD=y
 # Bluetooth is not used by the sketch
 # CONFIG_BT_ENABLED is not set
 # The sketch's loop() with the web server runs on core 0, with Wi-Fi and the update checks; core 1

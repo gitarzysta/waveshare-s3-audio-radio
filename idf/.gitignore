@@ -2,7 +2,6 @@ build/
 managed_components/
 sdkconfig
 sdkconfig.old
-dependencies.lock
 # Arduino libraries cloned at build time
 components/ESP32-audioI2S/*/
 components/Adafruit_NeoPixel/*/
