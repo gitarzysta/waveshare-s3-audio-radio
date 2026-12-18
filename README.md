@@ -44,7 +44,7 @@ Press K1/+ and K3/- together for the sleep timer (30, 60, 90 minutes, off). The 
 
 ## Building the radio
 
-You need [arduino-cli](https://arduino.github.io/arduino-cli/). The board core and library versions are pinned in [radio/sketch.yaml](radio/sketch.yaml) (esp32 core 3.3.12, ESP32-audioI2S 4.0.0, Adafruit NeoPixel 1.15.5). The releases are built from the same sketch with ESP-IDF, which allows a larger TCP window and TLS memory in PSRAM; see [idf/README.md](idf/README.md) to build that variant yourself.
+You need [arduino-cli](https://arduino.github.io/arduino-cli/). The board core and library versions are pinned in [radio/sketch.yaml](radio/sketch.yaml) (esp32 core 4.0.0, ESP32-audioI2S 4.0.0, Adafruit NeoPixel 1.15.5). The releases are built from the same sketch with ESP-IDF, which allows a larger TCP window and TLS memory in PSRAM; see [idf/README.md](idf/README.md) to build that variant yourself.
 
 ```bash
 arduino-cli compile --profile audio-board radio

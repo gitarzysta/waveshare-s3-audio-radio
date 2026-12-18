@@ -27,10 +27,10 @@ The sketch learns that it runs on this build from `RADIO_IDF_BUILD`, and then:
 
 ## Build
 
-ESP-IDF 5.5.5 (the version Arduino core 3.3.12 is built with). Linux and macOS:
+ESP-IDF 6.1.1 (the version Arduino core 4.0.0 is built with). Linux and macOS:
 
 ```
-. ~/esp/esp-idf-v5.5.5/export.sh
+. ~/esp/esp-idf-v6.1.1/export.sh
 idf.py -C idf build
 ```
 
@@ -89,8 +89,8 @@ Only the program, keeping the bootloader, settings and files (works over a radio
 the arduino-cli build or a release):
 
 ```
-python -m esptool --chip esp32s3 -p PORT erase_region 0xe000 0x2000
-python -m esptool --chip esp32s3 -p PORT write_flash 0x10000 idf/build/radio.bin
+python -m esptool --chip esp32s3 -p PORT erase-region 0xe000 0x2000
+python -m esptool --chip esp32s3 -p PORT write-flash 0x10000 idf/build/radio.bin
 ```
 
 Erasing `otadata` makes the bootloader start the first program slot. `idf/build/radio.bin` is

@@ -1,6 +1,6 @@
 # Radio built as an ESP-IDF project, with the Arduino core as a component.
 # The sources are the sketch in ../radio, unchanged; see README.md here.
-#   . ~/esp/esp-idf-v5.5.5/export.sh && idf.py -C idf build
+#   . ~/esp/esp-idf-v6.1.1/export.sh && idf.py -C idf build
 cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # Board options of the arduino-cli profile: USBMode=hwcdc, CDCOnBoot=cdc, PSRAM=opi, DebugLevel=none
