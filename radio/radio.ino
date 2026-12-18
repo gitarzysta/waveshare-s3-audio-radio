@@ -43,6 +43,7 @@
 #include "i18n.h"
 #include "decoder_task.h"
 #include "leds.h"
+#include "linkstats.h"
 #include "mics.h"
 #include "numbers.h"
 #include "ota.h"
@@ -1643,7 +1644,14 @@ void handleDiag() {
           jsonField("sdk", ESP.getSdkVersion()) + jsonField("build", __DATE__ " " __TIME__) +
           jsonField("audioGap", audioGap.value()) + jsonField("audioLoop", audioLoopTime.value()) +
           jsonField("mainLoop", mainLoopTime.value()) + jsonField("web", webTime.value()) +
-          jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) + "}}";
+          jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) + "}";
+  if (linkstats::available()) {  // tylko build ESP-IDF
+    linkstats::Counts t = linkstats::total(), m = linkstats::lastMinute();
+    json += ",\"link\":{\"segs\":" + String(t.segs) + jsonField("gaps", t.gaps) + jsonField("ooo", t.ooo) +
+            jsonField("dup", t.dup) + jsonField("segs60", m.segs) + jsonField("gaps60", m.gaps) +
+            jsonField("ooo60", m.ooo) + jsonField("dup60", m.dup) + "}";
+  }
+  json += "}";
   server.send(200, "application/json", json);
 }
 
@@ -2214,6 +2222,7 @@ void loop() {
     togglePlay();
   }
   keepStreamAlive();
+  linkstats::tick();
   tickAlarm();
   tickSleep();
   tickScare();
