@@ -33,5 +33,13 @@ endif()
 message(STATUS "Radio firmware version: ${radio_version}")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE "FW_VERSION=\"${radio_version}\"")
 
+# Reproducible builds: ESP-IDF replaces the paths of the project and its components in the debug
+# information and in __FILE__, but the sketch lives outside the project folder (../radio).
+if(CONFIG_APP_REPRODUCIBLE_BUILD)
+    get_filename_component(repo_root ${CMAKE_CURRENT_LIST_DIR}/../.. ABSOLUTE)
+    target_compile_options(${COMPONENT_LIB} PRIVATE
+        -fdebug-prefix-map=${repo_root}=/RADIO_REPO -fmacro-prefix-map=${repo_root}=.)
+endif()
+
 # The sketch is written against arduino-cli's default warning level
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error -w)

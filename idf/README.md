@@ -54,6 +54,35 @@ the commit each tag points to.
 `tools/ino2cpp.py` turns `radio.ino` into C++ (include of `Arduino.h`, function prototypes),
 as arduino-cli does.
 
+## Reproducing a release
+
+A release can be rebuilt from its tag, and the result is the same file byte for byte, so
+anyone can check that `radio-app.bin` of a release was made from the sources of that tag.
+With Docker, in a fresh clone (replace both version numbers):
+
+```
+git checkout v1.6.0
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+docker run --rm -v "$PWD":/project -w /project -e RADIO_VERSION=1.6.0 -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+  IMAGE bash -c 'git config --global --add safe.directory "*" && idf.py -C idf build'
+sha256sum idf/build/radio.bin      # the "app" sha256 in the release's firmware.json
+```
+
+`IMAGE` is the container image named in [release.yml](../.github/workflows/release.yml), with
+its digest. What makes the build repeatable:
+
+- the container image is pinned by digest, so the compiler and ESP-IDF are the same;
+- `dependencies.lock` is committed, so the component manager takes the same Arduino core and
+  the same components it depends on; the Arduino libraries are cloned at pinned commits;
+- `CONFIG_APP_REPRODUCIBLE_BUILD` keeps the build time and the build folder out of the image;
+- `SOURCE_DATE_EPOCH` (the commit's time) stands in for the clock in `__DATE__` and `__TIME__`;
+- the version comes only from `RADIO_VERSION`, not from the tags of the checkout, and the
+  workflow changes no file of the repository before it builds.
+
+This holds from the first release after these settings were added; 1.5.2 and older were built
+without them. After a change of the core's version or of `main/idf_component.yml`, build once
+and commit the new `dependencies.lock`.
+
 ## Flash
 
 Only the program, keeping the bootloader, settings and files (works over a radio flashed with
