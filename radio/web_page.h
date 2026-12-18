@@ -882,7 +882,10 @@ async function tzInfo(){
     tzCur=await (await fetch('/api/tz',{cache:'no-store'})).json();
     if(tzWait&&tzCur.detect!=='running'){
       tzWait=false;tzShow=true;
-      if(tzCur.detected&&tzCur.detected!==$('tzSel').value){$('tzSel').value=tzCur.detected;tzDirty()}
+      if(tzCur.detected){
+        $('tzSel').value=tzCur.detected;
+        if(tzCur.detected===tzCur.name){tzTouched=false;$('tzSaved').textContent=''}else tzDirty();
+      }
     }
     renderTz();
     if(tzCur.detect==='running')setTimeout(tzInfo,1500);
