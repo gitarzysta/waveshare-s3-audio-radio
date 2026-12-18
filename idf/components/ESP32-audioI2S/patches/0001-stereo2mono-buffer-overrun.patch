@@ -1,0 +1,16 @@
+stereo2mono() walked twice the length of the output buffer, so forceMono(true) wrote past its end.
+Upstream: https://github.com/schreibfaul1/ESP32-audioI2S/pull/1391 (in the library since 4.0.1).
+
+diff --git a/src/Audio.cpp b/src/Audio.cpp
+index 3ed7ed9..0c42262 100644
+--- a/src/Audio.cpp
++++ b/src/Audio.cpp
+@@ -7113,7 +7113,7 @@ uint32_t Audio::getInBufferSize() {
+ // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+ void Audio::stereo2mono(int32_t* buff, size_t len) {
+ 
+-    for (uint16_t i = 0; i < len * 2; i += 2) {
++    for (size_t i = 0; i + 1 < len; i += 2) {
+         int64_t l = buff[i];
+         int64_t r = buff[i + 1];
+         int32_t m = (int32_t)((l + r) >> 1); // average, without overflow

@@ -51,6 +51,8 @@ own settings at the top of `sdkconfig.defaults`); they have to be changed togeth
 The first build downloads the Arduino core (component manager) and clones the Arduino
 libraries at the tags from `radio/sketch.yaml` into `components/<library>/<tag>`, checking
 the commit each tag points to.
+Files `components/<library>/patches/*.patch` are then applied to the clone, in name order: fixes
+that the pinned release does not have. The arduino-cli build takes the library without them.
 `tools/ino2cpp.py` turns `radio.ino` into C++ (include of `Arduino.h`, function prototypes),
 as arduino-cli does.
 
