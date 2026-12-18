@@ -73,8 +73,9 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "RELEASE=$RELEASE" >> "$GITHUB_ENV"
-          printf '#pragma once\n\n// Wygenerowane przez GitHub Actions.\n#define FW_VERSION "%s"\n' "$VERSION" > radio/version.h
-          cat radio/version.h
+          # Czas commita zamiast czasu budowania (__DATE__/__TIME__), żeby ten sam commit dawał
+          # te same pliki bajt po bajcie.
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       # Każdy słownik (radio/i18n_*.h) musi mieć wszystkie klucze strony i te same zmienne.
       - name: Tłumaczenia
@@ -84,11 +85,20 @@ jobs:
       # RADIO_VERSION (idf/main/CMakeLists.txt), bez dopisku "+idf". Pełny obraz składa esptool
       # z plików i adresów budowania (flash_args): bootloader 0x0, tablica partycji 0x8000,
       # otadata 0xe000, program 0x10000.
+      # Budowanie jest powtarzalne (idf/README.md, „Reproducing a release”): obraz kontenera
+      # przypięty skrótem, komponenty z idf/dependencies.lock, czas z SOURCE_DATE_EPOCH. Żaden
+      # krok przed kompilacją nie zmienia plików repozytorium.
       - name: Kompilacja (ESP-IDF)
         run: |
-          docker run --rm -v "$PWD":/project -w /project -e RADIO_VERSION="$VERSION" espressif/idf:v5.5.5 \
+          docker run --rm -v "$PWD":/project -w /project -e RADIO_VERSION="$VERSION" -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+            espressif/idf:v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2 \
             bash -c 'git config --global --add safe.directory "*" && idf.py -C idf build &&
                      cd idf/build && esptool.py --chip esp32s3 merge_bin -o radio-full.bin @flash_args'
+          # Źródła muszą być dokładnie tym commitem: zmieniony albo nowy plik w repozytorium
+          # oznacza, że wydania nie da się odtworzyć z tagu.
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Budowanie zmieniło pliki repozytorium"; git status --short; exit 1
+          fi
 
       - name: Pliki wydania
         run: |
