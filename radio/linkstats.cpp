@@ -8,6 +8,8 @@ namespace {
 constexpr uint16_t WEB_PORT = 80;  // serwer strony radia; jego ruch nie mówi nic o strumieniu
 volatile uint32_t segCount, oooCount, gapCount, dupCount;
 // Koniec najdalszego segmentu, jaki przyszedł w ostatnio widzianym połączeniu (wątek tcpip, bez blokad).
+// Śledzone jest tylko jedno połączenie naraz: segment innego połączenia (np. sprawdzanie aktualizacji
+// w trakcie grania) zeruje ten stan, więc otwarta wtedy dziura w strumieniu policzy się drugi raz.
 const tcp_pcb* lastPcb;
 constexpr uint32_t MAX_AHEAD = 2 * TCP_WND;  // TCP_WND z lwipopts (okno odbioru)
 uint32_t furthestEnd;
