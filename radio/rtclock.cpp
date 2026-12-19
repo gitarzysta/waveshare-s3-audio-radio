@@ -13,7 +13,6 @@ constexpr uint8_t REG_SECONDS = 0x04;  // dalej: minuty, godziny, dzień, dzień
 constexpr uint8_t CTRL_EXT_TEST = 0x80;
 constexpr uint8_t CTRL_STOP = 0x20;
 constexpr uint8_t CTRL_12H = 0x02;
-constexpr uint8_t CTRL_CAP_12PF = 0x01;  // kwarc 12,5 pF, jak w przykładach Waveshare (po resecie układu: 7 pF)
 constexpr uint8_t SECONDS_OS = 0x80;  // oscylator stał (zanik zasilania): czas jest nieważny
 
 // Dni od 1970-01-01 (kalendarz gregoriański), bez mktime(), które liczy w strefie lokalnej.
@@ -94,7 +93,12 @@ bool writeChip(time_t t) {
   tm g;
   gmtime_r(&t, &g);
   if (g.tm_year < 100 || g.tm_year > 199) return false;  // układ liczy lata 2000–2099
-  uint8_t ctrl = CTRL_CAP_12PF, stop = CTRL_CAP_12PF | CTRL_STOP;
+  // Reszta Control_1 zostaje, jak była – w tym CAP_SEL (pojemność kwarcu, po włączeniu zasilania
+  // 7 pF): na AUDIO-Board układ chodzi przy 7 pF dokładniej niż przy 12,5 pF z przykładów Waveshare.
+  uint8_t ctrl;
+  if (!readRegs(REG_CONTROL1, &ctrl, 1)) return false;
+  ctrl &= ~(CTRL_EXT_TEST | CTRL_STOP | CTRL_12H);
+  uint8_t stop = ctrl | CTRL_STOP;
   uint8_t regs[7] = {toBcd(g.tm_sec),  toBcd(g.tm_min),     toBcd(g.tm_hour),      toBcd(g.tm_mday),
                      (uint8_t)g.tm_wday, toBcd(g.tm_mon + 1), toBcd(g.tm_year - 100)};
   return writeRegs(REG_CONTROL1, &stop, 1) && writeRegs(REG_SECONDS, regs, sizeof(regs)) &&
