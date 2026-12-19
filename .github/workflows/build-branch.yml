@@ -1,0 +1,71 @@
+# Fork only (not for upstream): builds any branch, tag or commit of this fork with ESP-IDF and
+# the compiler cache, and leaves the images as an artifact, ready to flash. Started by hand:
+#   gh workflow run build-branch.yml -R gitarzysta/waveshare-s3-audio-radio -f ref=my-branch -f version=1.5.3-test
+# The run itself belongs to main, whatever is built, so every build shares one compiler cache;
+# a push to a branch would use only that branch's own cache and main's.
+# Releases are not built here: release.yml builds from nothing, without a cache.
+name: Build a branch (cached)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit to build'
+        required: true
+        type: string
+      version:
+        description: 'Firmware version to compile in, e.g. 1.5.3-test (empty = "<last release>+idf")'
+        required: false
+        type: string
+      elf:
+        description: 'Also keep radio.elf (for coredumps); a larger artifact'
+        required: false
+        type: boolean
+        default: false
+
+run-name: Build ${{ inputs.ref }} ${{ inputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2   # the same image as release.yml
+    env:
+      IDF_CCACHE_ENABLE: 1
+      CCACHE_DIR: /tmp/ccache
+      CCACHE_MAXSIZE: 400M
+      RADIO_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0   # without a version given, it comes from the last release tag
+      # Every run saves the cache under a new key and takes the latest one, so the cache follows
+      # the branches being worked on.
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: idf-ccache-${{ github.run_id }}
+          restore-keys: idf-ccache-
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . $IDF_PATH/export.sh > /dev/null
+          ccache -z > /dev/null
+          idf.py -C idf build
+          ccache -s
+          mkdir out
+          cd idf/build
+          cp radio.bin bootloader/bootloader.bin partition_table/partition-table.bin ota_data_initial.bin "$GITHUB_WORKSPACE/out/"
+          if [ "${{ inputs.elf }}" = true ]; then cp radio.elf "$GITHUB_WORKSPACE/out/"; fi
+          cd "$GITHUB_WORKSPACE"
+          git rev-parse HEAD > out/COMMIT
+          sha256sum out/*.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radio-build
+          path: out/
+          compression-level: 1
