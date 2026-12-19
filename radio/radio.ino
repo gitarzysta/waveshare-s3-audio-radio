@@ -55,6 +55,7 @@
 
 static const char* DEFAULT_NAME = "radio";
 static const uint32_t RECONNECT_DELAY_MS = 5000;
+static const uint32_t RECONNECT_MAX_MS = 5 * 60 * 1000;
 static const uint32_t ANNOUNCE_STALL_MS = 1500;
 static const uint32_t LOADING_SLOW_MS = 8000;      // dłuższe ładowanie = kłopot (pomarańczowa kometa)
 static const uint32_t SLOW_STREAM_SHOW_MS = 3000;  // „slow stream” przychodzi co 2 s, póki bufor pusty
@@ -170,6 +171,9 @@ String joinSsid, joinError;
 uint32_t joinSinceMs = 0;  // początek próby albo chwila połączenia
 
 uint32_t lastStreamOkMs = 0;
+// Stacja, która nie rusza, jest pytana coraz rzadziej (5, 10, 20 s... do 5 min), żeby radio nie
+// zasypywało cudzego serwera pytaniami; pierwsza zdekodowana ramka albo wybór stacji wraca do 5 s.
+volatile uint32_t reconnectDelayMs = RECONNECT_DELAY_MS;
 int battery = -1;
 
 int8_t tone3[3] = {0, 0, 0};  // barwa dźwięku: bas, środek, wysokie, -12..+12 dB
@@ -578,6 +582,7 @@ void startStation(int index, bool announce) {
   loadingStartMs = millis();
   streamTrouble = false;
   streamPending = false;
+  reconnectDelayMs = RECONNECT_DELAY_MS;
   setTitle("");
   setStreamInfo(playingName, stations[index].name.c_str());
   announcing = announce && announceEnabled && numbers::ready() && index < numbers::count();
@@ -667,6 +672,7 @@ void audioInfo(Audio::msg_t m) {
   if (decoding && !announcing) {
     if (loading) mics::suppress(CLAP_SUPPRESS_MS);  // początek dźwięku po ładowaniu
     loading = false;
+    reconnectDelayMs = RECONNECT_DELAY_MS;
     if (!playStartMs) playStartMs = millis();
   }
   if (m.e == Audio::evt_info && m.msg && strcmp(m.msg, "slow stream") == 0) {
@@ -723,9 +729,11 @@ void keepStreamAlive() {
   if (!playing || apMode) return;
   if (audioRunning || audioBusy || uxQueueMessagesWaiting(audioQueue)) {
     lastStreamOkMs = millis();
-  } else if (millis() - lastStreamOkMs > RECONNECT_DELAY_MS) {
-    Serial.println("Strumień przerwany, łączę ponownie");
+  } else if (millis() - lastStreamOkMs > reconnectDelayMs) {
+    uint32_t next = min(reconnectDelayMs * 2, RECONNECT_MAX_MS);
+    Serial.printf("Strumień przerwany, łączę ponownie (następna próba za %lu s)\n", (unsigned long)(next / 1000));
     startStation(currentStation, false);
+    reconnectDelayMs = next;  // startStation wraca do 5 s, bo służy też wyborowi stacji
     streamTrouble = true;
   }
 }
