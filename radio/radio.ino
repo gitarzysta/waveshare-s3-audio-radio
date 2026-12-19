@@ -173,7 +173,8 @@ uint32_t joinSinceMs = 0;  // początek próby albo chwila połączenia
 
 uint32_t lastStreamOkMs = 0;
 // Stacja, która nie rusza, jest pytana coraz rzadziej (5, 10, 20 s... do 5 min), żeby radio nie
-// zasypywało cudzego serwera pytaniami; pierwsza zdekodowana ramka albo wybór stacji wraca do 5 s.
+// zasypywało cudzego serwera pytaniami; pierwsza zdekodowana ramka, wybór stacji albo brak Wi-Fi
+// wraca do 5 s (bez sieci radio nie ponawia, keepStreamAlive()).
 volatile uint32_t reconnectDelayMs = RECONNECT_DELAY_MS;
 int battery = -1;
 
@@ -730,6 +731,12 @@ void keepStreamAlive() {
   if (!playing || apMode) return;
   if (audioRunning || audioBusy || uxQueueMessagesWaiting(audioQueue)) {
     lastStreamOkMs = millis();
+  } else if (!WiFi.isConnected()) {
+    // Bez Wi-Fi stacja nie jest winna: nie ma po co jej pytać ani wydłużać przerwy. Wi-Fi wraca
+    // samo (setAutoReconnect), a pierwsza próba idzie 5 s później, bez kary za czas bez sieci.
+    lastStreamOkMs = millis();
+    reconnectDelayMs = RECONNECT_DELAY_MS;
+    streamTrouble = true;
   } else if (millis() - lastStreamOkMs > reconnectDelayMs) {
     uint32_t next = min(reconnectDelayMs * 2, RECONNECT_MAX_MS);
     Serial.printf("Strumień przerwany, łączę ponownie (następna próba za %lu s)\n", (unsigned long)(next / 1000));
