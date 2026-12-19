@@ -25,6 +25,25 @@ The sketch learns that it runs on this build from `RADIO_IDF_BUILD`, and then:
   and its handshake no longer shares a core with the decoder. With both on core 0 a check during
   a 320 kb/s station kept that core busy for over 5 s and the task watchdog restarted the radio.
 
+## Memory protection
+
+The build switches on the chip's memory protection (`CONFIG_ESP_SYSTEM_MEMPROT_FEATURE`, with the
+lock): the part of internal RAM that holds program code can be read and executed but not written,
+and the data part cannot be executed. The setting is locked until the next restart. A fault in the
+network stack or in a decoder can then no longer be turned into running code by writing it into
+memory; the radio restarts instead. The protection covers internal RAM, not PSRAM.
+
+ESP-IDF 5.5 has no message of its own for this on the ESP32-S3, so a violation is reported as a
+cache error. A write to program memory and an attempt to run data both look like this, followed by
+the register dump, the backtrace, the core dump and a restart:
+
+```
+Guru Meditation Error: Core  / panic'ed (Cache error).
+Cache disabled but cached memory region accessed
+```
+
+For a write, `PC` is the instruction that wrote and the address is in the registers.
+
 ## Build
 
 ESP-IDF 5.5.5 (the version Arduino core 3.3.12 is built with). Linux and macOS:
