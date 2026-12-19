@@ -33,7 +33,7 @@ and the data part cannot be executed. The setting is locked until the next resta
 network stack or in a decoder can then no longer be turned into running code by writing it into
 memory; the radio restarts instead. The protection covers internal RAM, not PSRAM.
 
-ESP-IDF 5.5 has no message of its own for this on the ESP32-S3, so a violation is reported as a
+ESP-IDF (5.5 and 6.1) has no message of its own for this on the ESP32-S3, so a violation is reported as a
 cache error. A write to program memory and an attempt to run data both look like this, followed by
 the register dump, the backtrace, the core dump and a restart:
 
@@ -46,10 +46,10 @@ For a write, `PC` is the instruction that wrote and the address is in the regist
 
 ## Build
 
-ESP-IDF 5.5.5 (the version Arduino core 3.3.12 is built with). Linux and macOS:
+ESP-IDF 6.1.1 (the version Arduino core 4.0.0 is built with). Linux and macOS:
 
 ```
-. ~/esp/esp-idf-v5.5.5/export.sh
+. ~/esp/esp-idf-v6.1.1/export.sh
 idf.py -C idf build
 ```
 
@@ -110,8 +110,8 @@ Only the program, keeping the bootloader, settings and files (works over a radio
 the arduino-cli build or a release):
 
 ```
-python -m esptool --chip esp32s3 -p PORT erase_region 0xe000 0x2000
-python -m esptool --chip esp32s3 -p PORT write_flash 0x10000 idf/build/radio.bin
+python -m esptool --chip esp32s3 -p PORT erase-region 0xe000 0x2000
+python -m esptool --chip esp32s3 -p PORT write-flash 0x10000 idf/build/radio.bin
 ```
 
 Erasing `otadata` makes the bootloader start the first program slot. `idf/build/radio.bin` is
