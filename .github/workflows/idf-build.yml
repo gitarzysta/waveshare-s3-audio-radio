@@ -20,17 +20,35 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2   # the same image as release.yml
+    # Compiler cache, for this check only: the release workflow builds without it, from nothing.
+    # ccache gives back an object file only when the preprocessed source and the compiler's
+    # options are the same, so the image is the same with or without it.
+    env:
+      IDF_CCACHE_ENABLE: 1
+      CCACHE_DIR: /tmp/ccache
+      CCACHE_MAXSIZE: 400M
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # the version comes from the last release tag
+      # A cache is saved under a new key by every run and restored from the latest one for the
+      # same settings and components; GitHub drops the oldest by itself.
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: idf-ccache-${{ hashFiles('idf/sdkconfig.defaults', 'idf/dependencies.lock') }}-${{ github.sha }}
+          restore-keys: |
+            idf-ccache-${{ hashFiles('idf/sdkconfig.defaults', 'idf/dependencies.lock') }}-
+            idf-ccache-
       - name: Build
         shell: bash
         run: |
           git config --global --add safe.directory '*'
           . $IDF_PATH/export.sh
+          ccache -z > /dev/null
           idf.py -C idf build
           ls -l idf/build/radio.bin
+          ccache -s
       - uses: actions/upload-artifact@v4
         with:
           name: radio-idf-linux
