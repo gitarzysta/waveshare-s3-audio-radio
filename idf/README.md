@@ -33,7 +33,7 @@ and the data part cannot be executed. The setting is locked until the next resta
 network stack or in a decoder can then no longer be turned into running code by writing it into
 memory; the radio restarts instead. The protection covers internal RAM, not PSRAM.
 
-ESP-IDF 5.5 has no message of its own for this on the ESP32-S3, so a violation is reported as a
+ESP-IDF (5.5 and 6.1) has no message of its own for this on the ESP32-S3, so a violation is reported as a
 cache error. A write to program memory and an attempt to run data both look like this, followed by
 the register dump, the backtrace, the core dump and a restart:
 
