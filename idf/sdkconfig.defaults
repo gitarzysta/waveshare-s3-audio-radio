@@ -41,7 +41,11 @@ CONFIG_ESP_TASK_WDT_PANIC=y
 # CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1 is not set
 CONFIG_ESP_PHY_REDUCE_TX_POWER=y
 CONFIG_ESP32S3_UNIVERSAL_MAC_ADDRESSES_TWO=y
-CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=n
+# Memory protection (the ESP-IDF default for this chip; the Arduino core's settings switch it off):
+# program RAM is read and execute only, data RAM cannot be executed, locked until the next restart.
+# A violation restarts the radio; ESP-IDF 5.5 reports it on the S3 as "Cache error" (see idf/README.md)
+CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=y
+CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK=y
 CONFIG_HEAP_POISONING_LIGHT=y
 CONFIG_FATFS_CODEPAGE_850=y
 CONFIG_FATFS_LFN_STACK=y
