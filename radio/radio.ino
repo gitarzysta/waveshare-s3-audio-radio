@@ -47,6 +47,7 @@
 #include "mics.h"
 #include "numbers.h"
 #include "ota.h"
+#include "rtclock.h"
 #include "wifinet.h"
 #include "scare.h"
 #include "timezone.h"
@@ -55,6 +56,7 @@
 
 static const char* DEFAULT_NAME = "radio";
 static const uint32_t RECONNECT_DELAY_MS = 5000;
+static const uint32_t RECONNECT_MAX_MS = 5 * 60 * 1000;
 static const uint32_t ANNOUNCE_STALL_MS = 1500;
 static const uint32_t LOADING_SLOW_MS = 8000;      // dłuższe ładowanie = kłopot (pomarańczowa kometa)
 static const uint32_t SLOW_STREAM_SHOW_MS = 3000;  // „slow stream” przychodzi co 2 s, póki bufor pusty
@@ -170,6 +172,10 @@ String joinSsid, joinError;
 uint32_t joinSinceMs = 0;  // początek próby albo chwila połączenia
 
 uint32_t lastStreamOkMs = 0;
+// Stacja, która nie rusza, jest pytana coraz rzadziej (5, 10, 20 s... do 5 min), żeby radio nie
+// zasypywało cudzego serwera pytaniami; pierwsza zdekodowana ramka, wybór stacji albo brak Wi-Fi
+// wraca do 5 s (bez sieci radio nie ponawia, keepStreamAlive()).
+volatile uint32_t reconnectDelayMs = RECONNECT_DELAY_MS;
 int battery = -1;
 
 int8_t tone3[3] = {0, 0, 0};  // barwa dźwięku: bas, środek, wysokie, -12..+12 dB
@@ -294,7 +300,7 @@ String title() {
   return t;
 }
 
-bool timeValid() { return time(nullptr) > 1700000000; }  // NTP już odpowiedział
+bool timeValid() { return rtclock::valid(); }  // czas z NTP albo z układu RTC, nie sam czas zbudowania
 
 // Zapisuje tytuł w historii; pomija puste, powtórzone i równe nazwie stacji. Z zadania audio.
 void addHistory(const char* t) {
@@ -578,6 +584,7 @@ void startStation(int index, bool announce) {
   loadingStartMs = millis();
   streamTrouble = false;
   streamPending = false;
+  reconnectDelayMs = RECONNECT_DELAY_MS;
   setTitle("");
   setStreamInfo(playingName, stations[index].name.c_str());
   announcing = announce && announceEnabled && numbers::ready() && index < numbers::count();
@@ -667,6 +674,7 @@ void audioInfo(Audio::msg_t m) {
   if (decoding && !announcing) {
     if (loading) mics::suppress(CLAP_SUPPRESS_MS);  // początek dźwięku po ładowaniu
     loading = false;
+    reconnectDelayMs = RECONNECT_DELAY_MS;
     if (!playStartMs) playStartMs = millis();
   }
   if (m.e == Audio::evt_info && m.msg && strcmp(m.msg, "slow stream") == 0) {
@@ -723,9 +731,17 @@ void keepStreamAlive() {
   if (!playing || apMode) return;
   if (audioRunning || audioBusy || uxQueueMessagesWaiting(audioQueue)) {
     lastStreamOkMs = millis();
-  } else if (millis() - lastStreamOkMs > RECONNECT_DELAY_MS) {
-    Serial.println("Strumień przerwany, łączę ponownie");
+  } else if (!WiFi.isConnected()) {
+    // Bez Wi-Fi stacja nie jest winna: nie ma po co jej pytać ani wydłużać przerwy. Wi-Fi wraca
+    // samo (setAutoReconnect), a pierwsza próba idzie 5 s później, bez kary za czas bez sieci.
+    lastStreamOkMs = millis();
+    reconnectDelayMs = RECONNECT_DELAY_MS;
+    streamTrouble = true;
+  } else if (millis() - lastStreamOkMs > reconnectDelayMs) {
+    uint32_t next = min(reconnectDelayMs * 2, RECONNECT_MAX_MS);
+    Serial.printf("Strumień przerwany, łączę ponownie (następna próba za %lu s)\n", (unsigned long)(next / 1000));
     startStation(currentStation, false);
+    reconnectDelayMs = next;  // startStation wraca do 5 s, bo służy też wyborowi stacji
     streamTrouble = true;
   }
 }
@@ -1572,7 +1588,7 @@ bool validDeviceName(const String& name) {
 
 void handleTimezone() {
   String error;
-  if (!tz::set(server.arg("name"), server.arg("auto") == "1", error)) return sendError(error.c_str());
+  if (!tz::set(server.arg("name"), error)) return sendError(error.c_str());
   server.send(200, "application/json", tz::json());
 }
 
@@ -1642,6 +1658,7 @@ void handleDiag() {
           jsonField("flash", ESP.getFlashChipSize()) + jsonField("fs", fsReady ? (long)FFat.usedBytes() : -1L) +
           jsonField("fsSize", fsReady ? (long)FFat.totalBytes() : -1L) + jsonField("core", ESP_ARDUINO_VERSION_STR) + jsonField("fw", FW_VERSION) +
           jsonField("sdk", ESP.getSdkVersion()) + jsonField("build", __DATE__ " " __TIME__) +
+          jsonField("timeSrc", rtclock::sourceName()) +
           jsonField("audioGap", audioGap.value()) + jsonField("audioLoop", audioLoopTime.value()) +
           jsonField("mainLoop", mainLoopTime.value()) + jsonField("web", webTime.value()) +
           jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) + "}";
@@ -1903,7 +1920,7 @@ void checkSetupIdle() {
   lastCheck = now;
   if (joinState == Join::Connecting || joinState == Join::Connected) lastGuestMs = now;  // tym rządzi tickJoin()
   if (lastGuestMs == 0 || WiFi.softAPgetStationNum() > 0) lastGuestMs = now;
-  else if (now - lastGuestMs > SETUP_IDLE_RESTART_MS && !wifinet::empty()) {
+  else if (now - lastGuestMs > SETUP_IDLE_RESTART_MS && !wifinet::empty() && !alarmRinging()) {  // budzik z układu RTC dzwoni też tu
     Serial.println("Nikt nie konfiguruje Wi-Fi – ponawiam łączenie z zapisaną siecią");
     ESP.restart();
   }
@@ -2155,10 +2172,17 @@ void setup() {
   audio.setPinout(board::I2S_BCLK, board::I2S_LRCK, board::I2S_DOUT, board::I2S_MCLK);
   if (!enlargeDecoderStack(audio)) Serial.println("Brak pamięci na stos dekodera – nie będzie dźwięku");
   audio.setOutputSampleRate(Audio::SR_48000);  // kodek skonfigurowany na stałe 48 kHz
+#ifdef RADIO_IDF_BUILD
+  // Jeden głośnik: ES8311 gra tylko lewy kanał, więc biblioteka miesza oba w jeden. Tylko w buildzie
+  // ESP-IDF, bo stereo2mono() biblioteki 4.0.0 pisze poza bufor (poprawka w idf/components/
+  // ESP32-audioI2S/patches, w bibliotece od 4.0.1); arduino-cli bierze bibliotekę bez poprawki.
+  audio.forceMono(true);
+#endif
   audio.setVolume(volume);
   audio.setTone(tone3[0], tone3[1], tone3[2]);
   if (!board::begin()) Serial.println("Błąd inicjalizacji kodeka ES8311 – nie będzie dźwięku");
   if (!mics::begin()) Serial.println("Błąd inicjalizacji mikrofonów (ES7210 / I2S1)");
+  rtclock::begin();  // po I2C z board::begin(), przed Wi-Fi: budzik działa też bez sieci
   numbers::begin(fsReady);
   prepareBeep();
   scare::begin();
@@ -2227,7 +2251,8 @@ void loop() {
   tickSleep();
   tickScare();
   ota::tick(!apMode && WiFi.isConnected());
-  tz::tick(!apMode && WiFi.isConnected());
+  tz::tick();
+  rtclock::tick();
   bool streamBad = streamTrouble || (slowStreamMs && millis() - slowStreamMs < 60000);
   if (!apMode && !ota::busy() && !restartAtMs && wifinet::tick(playing, streamBad)) {
     // Stan „gra” zostaje zapisany, więc po restarcie z lepszą siecią radio gra dalej.

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <time.h>
 
+#include "rtclock.h"
+
 namespace wifinet {
 namespace {
 
@@ -433,8 +435,8 @@ bool tick(bool playing, bool trouble) {
   uint32_t now = millis();
   if (!WiFi.isConnected()) return false;
 
-  // Czas ostatniego użycia sieci: dopiero gdy NTP poda zegar, raz na start.
-  if (!stamped && !nets.empty() && nets[0].ssid == connected && time(nullptr) > 1700000000) {
+  // Czas ostatniego użycia sieci: dopiero gdy zegar jest znany (NTP albo układ RTC), raz na start.
+  if (!stamped && !nets.empty() && nets[0].ssid == connected && rtclock::valid()) {
     stamped = true;
     nets[0].lastUsed = time(nullptr);
     save();

@@ -5,3 +5,4 @@ sdkconfig.old
 # Arduino libraries cloned at build time
 components/ESP32-audioI2S/*/
 components/Adafruit_NeoPixel/*/
+!components/*/patches/
