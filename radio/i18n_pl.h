@@ -161,7 +161,7 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "perf.main.v":"najdłuższy obieg {t}",
 "sys.h":"System","sys.uptime":"Czas pracy","sys.reset":"Ostatni restart","sys.temp":"Temperatura układu","sys.ram":"RAM wolny",
 "sys.ram.v":"{free} (najmniej {min})","sys.psram":"PSRAM wolny","ofSize":"{a} z {b}","sys.noFs":"niezamontowany","sys.battery":"Bateria",
-"sys.noBattery":"pomiar niepodłączony","sys.cpu":"Procesor","sys.fw":"Wersja radia","sys.sw":"Oprogramowanie","sys.build":"Zbudowano",
+"sys.noBattery":"pomiar niepodłączony","sys.cpu":"Procesor","sys.fw":"Wersja radia","sys.sw":"Oprogramowanie","sys.build":"Zbudowano","sys.clock":"Zegar","sys.clock.net":"ustawiony z internetu","sys.clock.rtc":"z układu zegara (RTC)","sys.clock.none":"nieustawiony",
 
 "hw.h":"Straszak na Halloween",
 "hw.info":"Radio przestaje grać i nasłuchuje. Gdy ktoś zacznie mówić przy masce, puszcza dźwięk z pliku, a diody świecą jak oczy w rytm krzyku. Po krzyku chwilę odpoczywa, żeby nie przestraszyło samo siebie. Włączony straszak zostaje włączony po odłączeniu zasilania.",

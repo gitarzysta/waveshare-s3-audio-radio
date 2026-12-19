@@ -47,6 +47,7 @@
 #include "mics.h"
 #include "numbers.h"
 #include "ota.h"
+#include "rtclock.h"
 #include "wifinet.h"
 #include "scare.h"
 #include "timezone.h"
@@ -298,7 +299,7 @@ String title() {
   return t;
 }
 
-bool timeValid() { return time(nullptr) > 1700000000; }  // NTP już odpowiedział
+bool timeValid() { return rtclock::valid(); }  // czas z NTP albo z układu RTC, nie sam czas zbudowania
 
 // Zapisuje tytuł w historii; pomija puste, powtórzone i równe nazwie stacji. Z zadania audio.
 void addHistory(const char* t) {
@@ -1650,6 +1651,7 @@ void handleDiag() {
           jsonField("flash", ESP.getFlashChipSize()) + jsonField("fs", fsReady ? (long)FFat.usedBytes() : -1L) +
           jsonField("fsSize", fsReady ? (long)FFat.totalBytes() : -1L) + jsonField("core", ESP_ARDUINO_VERSION_STR) + jsonField("fw", FW_VERSION) +
           jsonField("sdk", ESP.getSdkVersion()) + jsonField("build", __DATE__ " " __TIME__) +
+          jsonField("timeSrc", rtclock::sourceName()) +
           jsonField("audioGap", audioGap.value()) + jsonField("audioLoop", audioLoopTime.value()) +
           jsonField("mainLoop", mainLoopTime.value()) + jsonField("web", webTime.value()) +
           jsonField("stalls", audioStalls) + jsonField("slow", slowStreamCount) + "}";
@@ -1911,7 +1913,7 @@ void checkSetupIdle() {
   lastCheck = now;
   if (joinState == Join::Connecting || joinState == Join::Connected) lastGuestMs = now;  // tym rządzi tickJoin()
   if (lastGuestMs == 0 || WiFi.softAPgetStationNum() > 0) lastGuestMs = now;
-  else if (now - lastGuestMs > SETUP_IDLE_RESTART_MS && !wifinet::empty()) {
+  else if (now - lastGuestMs > SETUP_IDLE_RESTART_MS && !wifinet::empty() && !alarmRinging()) {  // budzik z układu RTC dzwoni też tu
     Serial.println("Nikt nie konfiguruje Wi-Fi – ponawiam łączenie z zapisaną siecią");
     ESP.restart();
   }
@@ -2173,6 +2175,7 @@ void setup() {
   audio.setTone(tone3[0], tone3[1], tone3[2]);
   if (!board::begin()) Serial.println("Błąd inicjalizacji kodeka ES8311 – nie będzie dźwięku");
   if (!mics::begin()) Serial.println("Błąd inicjalizacji mikrofonów (ES7210 / I2S1)");
+  rtclock::begin();  // po I2C z board::begin(), przed Wi-Fi: budzik działa też bez sieci
   numbers::begin(fsReady);
   prepareBeep();
   scare::begin();
@@ -2242,6 +2245,7 @@ void loop() {
   tickScare();
   ota::tick(!apMode && WiFi.isConnected());
   tz::tick();
+  rtclock::tick();
   bool streamBad = streamTrouble || (slowStreamMs && millis() - slowStreamMs < 60000);
   if (!apMode && !ota::busy() && !restartAtMs && wifinet::tick(playing, streamBad)) {
     // Stan „gra” zostaje zapisany, więc po restarcie z lepszą siecią radio gra dalej.
