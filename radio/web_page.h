@@ -1283,6 +1283,7 @@ async function diag(){
     [T('perf.slow','Weak stream'),T('perf.slow.v','{n} times',{n:Y.slow})],
     [T('perf.main','Page and buttons'),T('perf.main.v','longest loop {t}',{t:ms(Y.mainLoop)})]]);
   tableRows('dSys',[[T('sys.uptime','Uptime'),dur(Y.uptime)],[T('sys.reset','Last restart'),fw(Y.reset)],[T('sys.temp','Chip temperature'),`${Y.temp.toFixed(0)} °C`],
+    [T('sys.clock','Clock'),Y.timeSrc=='network'?T('sys.clock.net','set from the internet'):Y.timeSrc=='rtc'?T('sys.clock.rtc','from the clock chip (RTC)'):T('sys.clock.none','not set')],
     [T('sys.ram','Free RAM'),T('sys.ram.v','{free} (lowest {min})',{free:kb(Y.heap),min:kb(Y.heapMin)})],
     [T('sys.psram','Free PSRAM'),ofSize(Y.psram,Y.psramSize)],
     ['FFat',Y.fs>=0?ofSize(Y.fs,Y.fsSize):T('sys.noFs','not mounted')],
