@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ota.h"              // REPO_URL, wspólny adres repozytorium
+#include "rtclock.h"
 #include "station_numbers.h"  // wkompilowany komplet (tylko ta jednostka kompilacji)
 
 String jsonEscape(const String& s);  // radio.ino
@@ -124,6 +125,9 @@ void startHttp(HTTPClient& http, NetworkClientSecure& tls, const String& url) {
   http.setTimeout(20000);
   http.setReuse(false);
   if (waitForAudio) vTaskDelay(pdMS_TO_TICKS(1500));  // zadanie audio zamyka strumień i zwalnia TLS
+  // Build ESP-IDF sprawdza daty certyfikatu (CONFIG_MBEDTLS_HAVE_TIME_DATE). Bez znanego czasu zegar
+  // stoi na chwili zbudowania programu i nowszy certyfikat GitHuba wygląda na jeszcze nieważny.
+  rtclock::waitValid(10000);
   http.begin(tls, url);
 }
 
@@ -132,6 +136,7 @@ String httpError(HTTPClient& http, NetworkClientSecure& tls, int code) {
   String e = "no connection to GitHub (" + http.errorToString(code) + ")";
   char buf[80];
   if (tls.lastError(buf, sizeof(buf))) e += String(", TLS: ") + buf;
+  if (!rtclock::valid()) e += " (the radio's clock is not set, so certificate dates cannot be checked)";
   return e;
 }
 

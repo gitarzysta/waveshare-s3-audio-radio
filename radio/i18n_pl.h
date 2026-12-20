@@ -238,7 +238,7 @@ static const char I18N_PL[] PROGMEM = R"JSON({
 "supply voltage drop":"spadek napięcia zasilania","wake-up":"wybudzenie","other":"inny"},
 "_fwRe":[
 ["^server responded with code (\\d+)$","serwer odpowiedział kodem $1"],["^no connection to GitHub \\(","brak połączenia z GitHubem ("],
-["^no connection \\(","brak połączenia ("],["^download interrupted \\(","pobieranie przerwane ("],
+["^no connection \\(","brak połączenia ("],["\\(the radio's clock is not set, so certificate dates cannot be checked\\)$","(zegar radia nie jest ustawiony, więc nie da się sprawdzić dat certyfikatu)"],["^download interrupted \\(","pobieranie przerwane ("],
 ["^cannot start writing: ","nie da się zacząć zapisu: "],["^write error: ","błąd zapisu: "],["^invalid image: ","zły obraz: "],
 ["^Version (\\S+) did not start correctly, the radio went back to (\\S+)\\.$","Wersja $1 nie uruchomiła się poprawnie, radio wróciło do $2."],
 ["^Restored older version (\\S+) \\(was (\\S+)\\)\\.$","Przywrócono starszą wersję $1 (była $2)."],
