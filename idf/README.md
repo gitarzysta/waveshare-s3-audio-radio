@@ -27,8 +27,9 @@ The sketch learns that it runs on this build from `RADIO_IDF_BUILD`, and then:
 
 ## Memory protection
 
-The build switches on the chip's memory protection (`CONFIG_ESP_SYSTEM_MEMPROT_FEATURE`, with the
-lock): the part of internal RAM that holds program code can be read and executed but not written,
+The build switches on the chip's memory protection (`CONFIG_ESP_SYSTEM_MEMPROT`, with the lock
+`CONFIG_ESP_SYSTEM_MEMPROT_PMS_LOCK`; ESP-IDF 5.5 called them `CONFIG_ESP_SYSTEM_MEMPROT_FEATURE` and
+`CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK`): the part of internal RAM that holds program code can be read and executed but not written,
 and the data part cannot be executed. The setting is locked until the next restart. A fault in the
 network stack or in a decoder can then no longer be turned into running code by writing it into
 memory; the radio restarts instead. The protection covers internal RAM, not PSRAM.

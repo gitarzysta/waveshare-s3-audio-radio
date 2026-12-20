@@ -27,4 +27,8 @@ Source source();
 const char* sourceName();  // "none", "build", "rtc", "network" – dla /api/status
 inline bool valid() { return source() >= Source::Rtc; }
 
+// Czeka najwyżej ms na znany czas (układ albo NTP). Dla połączeń, w których liczą się daty
+// certyfikatu serwera: zaraz po starcie bez układu NTP mógł jeszcze nie odpowiedzieć.
+bool waitValid(uint32_t ms);
+
 }  // namespace rtclock

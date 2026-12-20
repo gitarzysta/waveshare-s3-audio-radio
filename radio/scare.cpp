@@ -123,9 +123,9 @@ struct WriterStream : Stream {
 Writer uploadWriter;
 
 Download runDownload() {
-  HTTPClient http;
-  NetworkClientSecure secure;
+  NetworkClientSecure secure;  // klienci przed HTTPClient, który w destruktorze woła stop() na kliencie
   NetworkClient plain;
+  HTTPClient http;
   secure.setInsecure();  // plik dźwięku, nie dane: bez sprawdzania certyfikatu
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(15000);

@@ -63,8 +63,9 @@ void save() {
 }
 
 void runDetect() {
+  WiFiClient client;  // przed HTTPClient: jego destruktor woła stop() na kliencie, więc klient musi żyć dłużej
   HTTPClient http;
-  WiFiClient client;
+  http.setReuse(false);  // po end() nie zostaje otwarte połączenie z ip-api
   http.setConnectTimeout(5000);
   http.setTimeout(5000);
   String body;
