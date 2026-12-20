@@ -25,12 +25,31 @@ The sketch learns that it runs on this build from `RADIO_IDF_BUILD`, and then:
   and its handshake no longer shares a core with the decoder. With both on core 0 a check during
   a 320 kb/s station kept that core busy for over 5 s and the task watchdog restarted the radio.
 
-## Build
+## Memory protection
 
-ESP-IDF 5.5.5 (the version Arduino core 3.3.12 is built with). Linux and macOS:
+The build switches on the chip's memory protection (`CONFIG_ESP_SYSTEM_MEMPROT_FEATURE`, with the
+lock): the part of internal RAM that holds program code can be read and executed but not written,
+and the data part cannot be executed. The setting is locked until the next restart. A fault in the
+network stack or in a decoder can then no longer be turned into running code by writing it into
+memory; the radio restarts instead. The protection covers internal RAM, not PSRAM.
+
+ESP-IDF (5.5 and 6.1) has no message of its own for this on the ESP32-S3, so a violation is reported as a
+cache error. A write to program memory and an attempt to run data both look like this, followed by
+the register dump, the backtrace, the core dump and a restart:
 
 ```
-. ~/esp/esp-idf-v5.5.5/export.sh
+Guru Meditation Error: Core  / panic'ed (Cache error).
+Cache disabled but cached memory region accessed
+```
+
+For a write, `PC` is the instruction that wrote and the address is in the registers.
+
+## Build
+
+ESP-IDF 6.1.1 (the version Arduino core 4.0.0 is built with). Linux and macOS:
+
+```
+. ~/esp/esp-idf-v6.1.1/export.sh
 idf.py -C idf build
 ```
 
@@ -51,6 +70,8 @@ own settings at the top of `sdkconfig.defaults`); they have to be changed togeth
 The first build downloads the Arduino core (component manager) and clones the Arduino
 libraries at the tags from `radio/sketch.yaml` into `components/<library>/<tag>`, checking
 the commit each tag points to.
+Files `components/<library>/patches/*.patch` are then applied to the clone, in name order: fixes
+that the pinned release does not have. The arduino-cli build takes the library without them.
 `tools/ino2cpp.py` turns `radio.ino` into C++ (include of `Arduino.h`, function prototypes),
 as arduino-cli does.
 
@@ -89,8 +110,8 @@ Only the program, keeping the bootloader, settings and files (works over a radio
 the arduino-cli build or a release):
 
 ```
-python -m esptool --chip esp32s3 -p PORT erase_region 0xe000 0x2000
-python -m esptool --chip esp32s3 -p PORT write_flash 0x10000 idf/build/radio.bin
+python -m esptool --chip esp32s3 -p PORT erase-region 0xe000 0x2000
+python -m esptool --chip esp32s3 -p PORT write-flash 0x10000 idf/build/radio.bin
 ```
 
 Erasing `otadata` makes the bootloader start the first program slot. `idf/build/radio.bin` is

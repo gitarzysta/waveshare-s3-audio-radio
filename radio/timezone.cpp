@@ -11,23 +11,16 @@ namespace tz {
 namespace {
 
 // Odpowiedź to sama nazwa strefy w jednym wierszu. Darmowe dla użytku niekomercyjnego, bez klucza,
-// limit 45 zapytań na minutę z jednego adresu; radio pyta raz po starcie.
+// limit 45 zapytań na minutę z jednego adresu; radio pyta tylko na żądanie ze strony.
 constexpr const char* DETECT_URL = "http://ip-api.com/line/?fields=timezone";
-constexpr uint32_t DETECT_DELAY_MS = 5000;           // po połączeniu: najpierw strumień i NTP
-constexpr uint32_t DETECT_RETRY_MS = 10 * 60 * 1000;  // po nieudanej próbie
-constexpr uint8_t DETECT_TRIES = 3;
 
 String zoneName;
 String zoneRule;
-bool autoOn = false;
 
 volatile Detect detectState = Detect::Idle;
 char detected[48];         // nazwa z usługi, zapisuje zadanie wykrywania
-String detectedName;       // ostatnia rozpoznana nazwa (do pokazania na stronie)
+String detectedName;       // ostatnia rozpoznana nazwa: propozycja dla strony, niczego nie zapisuje
 String detectError;
-uint32_t onlineSinceMs = 0, lastTryMs = 0;
-uint8_t tries = 0;
-bool detectedOnce = false;  // w tym uruchomieniu już się udało
 
 // Reguła POSIX dla nazwy z tabeli; stara nazwa prowadzi do obecnej (canonical = jej nazwa).
 bool lookup(const String& name, String& rule, String& canonical) {
@@ -65,7 +58,7 @@ void save() {
   Preferences p;
   p.begin("tz", false);
   p.putString("name", zoneName);
-  p.putBool("auto", autoOn);
+  p.remove("auto");  // klucz dawnego trybu automatycznego
   p.end();
 }
 
@@ -107,18 +100,17 @@ void begin() {
   Preferences p;
   p.begin("tz", true);
   String saved = p.getString("name", DEFAULT_NAME);
-  autoOn = p.getBool("auto", false);  // wykrywanie włącza użytkownik w karcie „Strefa czasowa”
   p.end();
   if (!lookup(saved, zoneRule, zoneName)) lookup(DEFAULT_NAME, zoneRule, zoneName);
   apply();
-  Serial.printf("Strefa czasowa: %s (%s)%s\n", zoneName.c_str(), zoneRule.c_str(), autoOn ? ", automatycznie" : "");
+  Serial.printf("Strefa czasowa: %s (%s)\n", zoneName.c_str(), zoneRule.c_str());
 }
 
 bool startDetect() {
   if (detectState == Detect::Running) return true;
   detectState = Detect::Running;
-  lastTryMs = millis();
-  tries++;
+  detectedName = "";
+  detectError = "";
   // Rdzeń 0, jak pobieranie aktualizacji: zadanie audio i loop() są na rdzeniu 1.
   if (xTaskCreatePinnedToCore(detectTask, "tzDetect", 6144, nullptr, 1, nullptr, 0) != pdPASS) {
     detectState = Detect::Failed;
@@ -128,26 +120,14 @@ bool startDetect() {
   return true;
 }
 
-void tick(bool online) {
-  if (!online) {
-    onlineSinceMs = 0;
-  } else if (!onlineSinceMs) {
-    onlineSinceMs = millis();
-  }
+// Odbiera wynik zadania wykrywania. Wynik jest tylko propozycją: strefę zapisuje dopiero set().
+void tick() {
   if (detectState == Detect::Done) {
     detectState = Detect::Idle;
     String rule, canonical;
     if (lookup(detected, rule, canonical)) {
-      detectedOnce = true;
       detectedName = canonical;
-      detectError = "";
-      if (autoOn && canonical != zoneName) {
-        Serial.printf("Strefa czasowa z lokalizacji: %s (było %s)\n", canonical.c_str(), zoneName.c_str());
-        zoneName = canonical;
-        zoneRule = rule;
-        apply();
-        save();
-      }
+      Serial.printf("Strefa czasowa z lokalizacji: %s (zapisana %s)\n", canonical.c_str(), zoneName.c_str());
     } else {
       detectError = String("unknown zone: ") + detected;
     }
@@ -156,40 +136,29 @@ void tick(bool online) {
     detectError = detected;
     Serial.printf("Wykrywanie strefy czasowej nie wyszło: %s\n", detected);
   }
-  if (autoOn && !detectedOnce && onlineSinceMs && detectState == Detect::Idle && tries < DETECT_TRIES &&
-      millis() - onlineSinceMs > DETECT_DELAY_MS && (!tries || millis() - lastTryMs > DETECT_RETRY_MS))
-    startDetect();
 }
 
 const String& name() { return zoneName; }
 const char* posix() { return zoneRule.c_str(); }
-bool autoDetect() { return autoOn; }
 
-bool set(const String& name, bool on, String& error) {
+bool set(const String& name, String& error) {
   String rule, canonical;
   if (!lookup(name, rule, canonical)) {
     error = "unknown time zone";
     return false;
   }
-  bool wasAuto = autoOn;
   zoneName = canonical;
   zoneRule = rule;
-  autoOn = on;
   apply();
   save();
-  if (on && !wasAuto) {
-    detectedOnce = false;
-    tries = 0;
-    if (onlineSinceMs) startDetect();
-  }
   return true;
 }
 
 String json() {
-  static const char* STATES[] = {"idle", "running", "done", "failed"};
-  Detect d = detectState;
-  return String("{\"name\":\"") + zoneName + "\",\"posix\":\"" + zoneRule + "\",\"auto\":" + (autoOn ? "true" : "false") +
-         ",\"detect\":\"" + STATES[(int)d] + "\",\"detected\":\"" + detectedName + "\",\"error\":\"" + detectError + "\"}";
+  tick();  // strona nie zobaczy stanu „gotowe” bez wyniku
+  return String("{\"name\":\"") + zoneName + "\",\"posix\":\"" + zoneRule + "\",\"detect\":\"" +
+         (detectState == Detect::Running ? "running" : "idle") + "\",\"detected\":\"" + detectedName +
+         "\",\"detectError\":\"" + detectError + "\"}";
 }
 
 const char* table() { return TIMEZONES; }
