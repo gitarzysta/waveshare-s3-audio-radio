@@ -158,8 +158,8 @@ bool parseLine(const String& line, Lang& l) {
 }
 
 State runCheck() {
+  NetworkClientSecure tls;  // przed HTTPClient, który w destruktorze woła stop() na kliencie
   HTTPClient http;
-  NetworkClientSecure tls;
   startHttp(http, tls, String(ota::REPO_URL) + "/releases/latest/download/numbers.tsv");
   int code = http.GET();
   std::vector<Lang> found;
@@ -265,8 +265,8 @@ bool explodePack(const String& tmp, const String& lang) {
 }
 
 State runDownload() {
+  NetworkClientSecure tls;  // przed HTTPClient, który w destruktorze woła stop() na kliencie
   HTTPClient http;
-  NetworkClientSecure tls;
   String lang(dlLang);
   String tmp = "/n/" + lang + ".tmp";
   Serial.printf("Numbers: pobieram %s z %s\n", lang.c_str(), dlUrl.c_str());

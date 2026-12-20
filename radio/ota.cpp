@@ -119,8 +119,8 @@ String httpError(HTTPClient& http, NetworkClientSecure& tls, int code) {
 }
 
 State runCheck() {
+  NetworkClientSecure tls;  // przed HTTPClient, który w destruktorze woła stop() na kliencie
   HTTPClient http;
-  NetworkClientSecure tls;
   startHttp(http, tls, String(REPO_URL) + "/releases/latest/download/versions.tsv");
   int code = http.GET();
   std::vector<Release> list;
@@ -158,8 +158,8 @@ void checkTask(void*) {
 }
 
 State runInstall() {
+  NetworkClientSecure tls;  // przed HTTPClient, który w destruktorze woła stop() na kliencie
   HTTPClient http;
-  NetworkClientSecure tls;
   Serial.printf("OTA: instaluję %s z %s\n", target.version.c_str(), target.url.c_str());
   startHttp(http, tls, target.url);
   int code = http.GET();
