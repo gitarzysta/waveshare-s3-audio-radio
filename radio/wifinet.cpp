@@ -1,6 +1,7 @@
 #include "wifinet.h"
 
 #include <Preferences.h>
+#include <nvs.h>
 #include <WiFi.h>
 #include <algorithm>
 #include <time.h>
@@ -252,6 +253,20 @@ void begin() {
     q.remove("roam");
   }
   q.end();
+  // Hasła są tylko na liście. Domyślnie sterownik Wi-Fi zapisywałby w NVS (nvs.net80211) własną,
+  // jawną kopię ostatniej sieci i hotspotu, choć radio jej nie czyta; teraz trzyma ją w RAM.
+  // Kopię z poprzednich wersji kasuje raz (pusta przestrzeń nazw = bez zapisu do flasha).
+  WiFi.persistent(false);
+  nvs_iterator_t it = nullptr;
+  if (nvs_entry_find(NVS_DEFAULT_PART_NAME, "nvs.net80211", NVS_TYPE_ANY, &it) == ESP_OK) {
+    nvs_release_iterator(it);
+    nvs_handle_t h;
+    if (nvs_open("nvs.net80211", NVS_READWRITE, &h) == ESP_OK) {
+      if (nvs_erase_all(h) == ESP_OK && nvs_commit(h) == ESP_OK)
+        Serial.println("Wi-Fi: usunięto kopię sieci zapisaną przez sterownik");
+      nvs_close(h);
+    }
+  }
 }
 
 const std::vector<Network>& networks() { return nets; }
