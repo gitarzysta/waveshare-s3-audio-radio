@@ -123,9 +123,9 @@ struct WriterStream : Stream {
 Writer uploadWriter;
 
 Download runDownload() {
-  HTTPClient http;
-  NetworkClientSecure secure;
+  NetworkClientSecure secure;  // klienci przed HTTPClient, który w destruktorze woła stop() na kliencie
   NetworkClient plain;
+  HTTPClient http;
   secure.setInsecure();  // plik dźwięku, nie dane: bez sprawdzania certyfikatu
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setTimeout(15000);
@@ -184,8 +184,9 @@ bool startDownload(const String& url) {
   dlUrl = url;
   error = "";
   dlState = Download::Busy;
-  // Duży stos: uzgadnianie SSL.
-  if (xTaskCreatePinnedToCore(downloadTask, "scareDl", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
+  // Duży stos: uzgadnianie SSL. Priorytet 0 (jak IDLE0), bo uzgadnianie liczy się na rdzeniu 0
+  // tak długo, że z priorytetem 1 restartował radio watchdog zadań (ota.cpp, spawn()).
+  if (xTaskCreatePinnedToCore(downloadTask, "scareDl", 12288, nullptr, 0, nullptr, 0) != pdPASS) {
     error = "out of memory";
     dlState = Download::Error;
   }

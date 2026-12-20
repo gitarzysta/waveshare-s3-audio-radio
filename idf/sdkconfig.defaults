@@ -53,8 +53,8 @@ CONFIG_ESP32S3_UNIVERSAL_MAC_ADDRESSES_TWO=y
 # Memory protection (the ESP-IDF default for this chip; the Arduino core's settings switch it off):
 # program RAM is read and execute only, data RAM cannot be executed, locked until the next restart.
 # A violation restarts the radio; ESP-IDF 5.5 and 6.1 report it on the S3 as "Cache error" (see idf/README.md)
-CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=y
-CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK=y
+CONFIG_ESP_SYSTEM_MEMPROT=y
+CONFIG_ESP_SYSTEM_MEMPROT_PMS_LOCK=y
 CONFIG_HEAP_POISONING_LIGHT=y
 CONFIG_FATFS_CODEPAGE_850=y
 CONFIG_FATFS_LFN_STACK=y
@@ -94,12 +94,9 @@ CONFIG_LWIP_DHCP_OPTIONS_LEN=128
 CONFIG_LWIP_SNTP_MAX_SERVERS=3
 CONFIG_LWIP_SNTP_UPDATE_DELAY=10800000
 CONFIG_LWIP_DHCP_GET_NTP_SRV=y
-CONFIG_LWIP_IPV6_AUTOCONFIG=y
-CONFIG_LWIP_IPV6_NUM_ADDRESSES=8
 CONFIG_MBEDTLS_PSK_MODES=y
 CONFIG_MBEDTLS_KEY_EXCHANGE_PSK=y
 CONFIG_MBEDTLS_CMAC_C=y
-CONFIG_MBEDTLS_CAMELLIA_C=y
 # CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN is not set
 CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
 CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
@@ -125,6 +122,10 @@ CONFIG_LWIP_L2_TO_L3_COPY=y
 CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=0
 # TLS buffers from PSRAM: a second HTTPS connection fits next to an HTTPS stream
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# Certificate dates are checked on the verified connections (updates, announcement packs): an
+# expired or not yet valid certificate is refused. The clock comes from the RTC chip or NTP and is
+# never earlier than the build (radio/rtclock.cpp). The Arduino core's libraries are built without.
+CONFIG_MBEDTLS_HAVE_TIME_DATE=y
 # 64-byte data cache lines (the default is 32): everything in PSRAM is reached through the
 # data cache, and longer lines fetch more per miss. Costs no memory; the decoder needs about
 # 5 points less of its core on HE-AAC (86% to 82% on a 48 kb/s station), 1 on MP3.
@@ -141,3 +142,17 @@ CONFIG_APP_REPRODUCIBLE_BUILD=y
 # The sketch's loop() with the web server runs on core 0, with Wi-Fi and the update checks; core 1
 # is left to the sound (the library's decoder is moved there by the sketch, see RADIO_IDF_BUILD)
 CONFIG_ARDUINO_RUN_CORE0=y
+
+# Features the radio never uses, switched off so that nothing reachable over the network
+# answers or negotiates them: IPv6 (the radio only uses IPv4), TLS renegotiation, Camellia
+# cipher suites, the TLS server side (the radio is only a TLS client) and the mDNS console.
+# Pre-shared-key TLS stays: the Arduino core's TLS client does not build without it.
+CONFIG_LWIP_IPV6=n
+CONFIG_MBEDTLS_SSL_RENEGOTIATION=n
+CONFIG_MBEDTLS_CAMELLIA_C=n
+CONFIG_MBEDTLS_TLS_CLIENT_ONLY=y
+CONFIG_MDNS_ENABLE_CONSOLE_CLI=n
+# Modbus TCP and its mDNS name lookup (pulled in by the Arduino core, unused by the radio); the
+# lookup does not build without IPv6
+CONFIG_FMB_MDNS_INTEGRATION_ENABLE=n
+CONFIG_FMB_COMM_MODE_TCP_EN=n

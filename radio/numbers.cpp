@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ota.h"              // REPO_URL, wspólny adres repozytorium
+#include "rtclock.h"
 #include "station_numbers.h"  // wkompilowany komplet (tylko ta jednostka kompilacji)
 
 String jsonEscape(const String& s);  // radio.ino
@@ -124,6 +125,9 @@ void startHttp(HTTPClient& http, NetworkClientSecure& tls, const String& url) {
   http.setTimeout(20000);
   http.setReuse(false);
   if (waitForAudio) vTaskDelay(pdMS_TO_TICKS(1500));  // zadanie audio zamyka strumień i zwalnia TLS
+  // Build ESP-IDF sprawdza daty certyfikatu (CONFIG_MBEDTLS_HAVE_TIME_DATE). Bez znanego czasu zegar
+  // stoi na chwili zbudowania programu i nowszy certyfikat GitHuba wygląda na jeszcze nieważny.
+  rtclock::waitValid(10000);
   http.begin(tls, url);
 }
 
@@ -132,6 +136,7 @@ String httpError(HTTPClient& http, NetworkClientSecure& tls, int code) {
   String e = "no connection to GitHub (" + http.errorToString(code) + ")";
   char buf[80];
   if (tls.lastError(buf, sizeof(buf))) e += String(", TLS: ") + buf;
+  if (!rtclock::valid()) e += " (the radio's clock is not set, so certificate dates cannot be checked)";
   return e;
 }
 
@@ -158,8 +163,8 @@ bool parseLine(const String& line, Lang& l) {
 }
 
 State runCheck() {
+  NetworkClientSecure tls;  // przed HTTPClient, który w destruktorze woła stop() na kliencie
   HTTPClient http;
-  NetworkClientSecure tls;
   startHttp(http, tls, String(ota::REPO_URL) + "/releases/latest/download/numbers.tsv");
   int code = http.GET();
   std::vector<Lang> found;
@@ -265,8 +270,8 @@ bool explodePack(const String& tmp, const String& lang) {
 }
 
 State runDownload() {
+  NetworkClientSecure tls;  // przed HTTPClient, który w destruktorze woła stop() na kliencie
   HTTPClient http;
-  NetworkClientSecure tls;
   String lang(dlLang);
   String tmp = "/n/" + lang + ".tmp";
   Serial.printf("Numbers: pobieram %s z %s\n", lang.c_str(), dlUrl.c_str());
@@ -303,7 +308,8 @@ void downloadTask(void*) {
 
 bool spawn(TaskFunction_t fn, const char* name) {
   // Duży stos: uzgadnianie TLS ze sprawdzaniem certyfikatu. Rdzeń 0, z dala od zadania audio.
-  if (xTaskCreatePinnedToCore(fn, name, 12288, nullptr, 1, nullptr, 0) == pdPASS) return true;
+  // Priorytet 0 (jak IDLE0), bo uzgadnianie liczy się ponad 5 s bez przerwy (ota.cpp, spawn()).
+  if (xTaskCreatePinnedToCore(fn, name, 12288, nullptr, 0, nullptr, 0) == pdPASS) return true;
   error = "out of memory for the task";
   st = State::Error;
   return false;

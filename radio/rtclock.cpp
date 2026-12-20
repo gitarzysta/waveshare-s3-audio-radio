@@ -156,6 +156,11 @@ void tick() {
 
 Source source() { return src; }
 
+bool waitValid(uint32_t ms) {
+  for (uint32_t start = millis(); !valid() && millis() - start < ms;) vTaskDelay(pdMS_TO_TICKS(100));
+  return valid();
+}
+
 const char* sourceName() {
   static const char* const names[] = {"none", "build", "rtc", "network"};
   return names[(int)src];
