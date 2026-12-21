@@ -52,7 +52,12 @@
 #include "scare.h"
 #include "timezone.h"
 #include "version.h"
-#include "web_page.h"
+#include "favicon.h"
+#if !__has_include("web_gz.h")
+#error "Brak radio/web_gz.h: uruchom python tools/gen_web_gz.py (build ESP-IDF robi to sam)"
+#endif
+#include "web_gz.h"
+#include "webgz.h"
 
 static const char* DEFAULT_NAME = "radio";
 static const uint32_t RECONNECT_DELAY_MS = 5000;
@@ -1750,8 +1755,9 @@ bool addDateHeader(WebServer& s, Middleware::Callback next) {
 }
 
 void setupRoutes() {
-  const char* collect[] = {"Origin"};  // Host serwer trzyma sam; Origin trzeba zebrać jawnie
-  server.collectHeaders(collect, 1);
+  // Host serwer trzyma sam; Origin i Accept-Encoding (gzip dla strony) trzeba zebrać jawnie
+  const char* collect[] = {"Origin", webgz::ACCEPT_ENCODING};
+  server.collectHeaders(collect, 2);
   server.addMiddleware(blockCrossSite);  // odrzuca POST z obcej strony, zanim zmieni stan radia
   server.addMiddleware(addDateHeader);  // przed każdą odpowiedzią, też dla nieznanych adresów
   server.on("/favicon.svg", HTTP_GET, sendFavicon);
@@ -1765,14 +1771,14 @@ void setupRoutes() {
       server.send(302, "text/plain", "");
       return;
     }
-    server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
+    webgz::send(server, 200, "text/html; charset=utf-8", INDEX_HTML);
   });
   // Słowniki tłumaczeń strony (też w trybie konfiguracji, bo strona jest ta sama).
   for (const I18nLang& l : I18N_LANGS) {
-    const char* json = l.json;
+    const webgz::Asset* json = &l.json;
     server.on(String("/i18n/") + l.code + ".json", HTTP_GET, [json] {
       server.sendHeader("Cache-Control", "no-cache");  // po aktualizacji firmware'u słownik może być inny
-      server.send_P(200, "application/json; charset=utf-8", json);
+      webgz::send(server, 200, "application/json; charset=utf-8", *json);
     });
   }
   server.on("/api/scan", HTTP_GET, handleScan);
@@ -1845,7 +1851,7 @@ void setupRoutes() {
       tz::startDetect();
       server.send(200, "application/json", tz::json());
     });
-    server.on("/api/tz/zones", HTTP_GET, [] { server.send_P(200, "text/plain; charset=utf-8", tz::table()); });
+    server.on("/api/tz/zones", HTTP_GET, [] { webgz::send(server, 200, "text/plain; charset=utf-8", tz::table()); });
     server.on("/api/ota", HTTP_GET, [] { server.send(200, "application/json", ota::statusJson()); });
     server.on("/api/ota/check", HTTP_POST, handleOtaCheck);
     server.on("/api/ota/install", HTTP_POST, handleOtaInstall);

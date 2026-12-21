@@ -22,6 +22,18 @@ add_custom_command(
     DEPENDS ${sketch}/radio.ino ${CMAKE_CURRENT_LIST_DIR}/../../tools/ino2cpp.py
     VERBATIM)
 
+# The page, the dictionaries and the time zone table go into the program gzipped: radio/web_gz.h,
+# written by tools/gen_web_gz.py before the sketch is compiled (not kept in git). It goes into the
+# sketch folder, next to the sources that include it, so arduino-cli uses the same file.
+file(GLOB web_sources ${sketch}/web_page.h ${sketch}/i18n_*.h ${sketch}/timezones.h)
+add_custom_command(
+    OUTPUT ${sketch}/web_gz.h
+    COMMAND ${PYTHON} ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_web_gz.py
+    DEPENDS ${web_sources} ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_web_gz.py
+    VERBATIM)
+add_custom_target(radio_web_gz DEPENDS ${sketch}/web_gz.h)
+add_dependencies(${COMPONENT_LIB} radio_web_gz)
+
 # The version shown in the Status tab and compared by the updater: the last release tag plus
 # "+idf". The updater ignores what follows the "+", so it sees this image as that release and
 # offers the next one when it comes (which is then an arduino-cli image). Without git and
