@@ -23,6 +23,7 @@ constexpr int MAX_CLIPS = 64;
 char activeLang[8] = "";
 int activeCount = 0;
 uint16_t activeMs[MAX_CLIPS];
+uint16_t activeZeroMs = 0;  // długość nagrania „zero” (0.mp3), 0 = aktywny język go nie ma
 bool isReady = false;
 
 // Lista języków z numbers.tsv (pisze zadanie w tle, gdy state() == Checking; strona czyta poza tym).
@@ -57,6 +58,8 @@ bool loadLang(const String& code) {
     if (f.read(b, 2) != 2) { f.close(); return false; }
     ms[i] = b[0] | (b[1] << 8);
   }
+  uint8_t z[2];
+  activeZeroMs = f.read(z, 2) == 2 ? z[0] | (z[1] << 8) : 0;  // meta sprzed „zera” kończy się tutaj
   f.close();
   memcpy(activeMs, ms, n * sizeof(uint16_t));
   activeCount = n;
@@ -65,14 +68,18 @@ bool loadLang(const String& code) {
   return true;
 }
 
-// Zapis meta (u16 count, count×u16 ms) dla katalogu języka.
-bool writeMeta(const String& d, int n, const uint16_t* ms) {
+// Zapis meta (u16 count, count×u16 ms, potem u16 ms nagrania „zero”, jeśli jest) dla katalogu języka.
+bool writeMeta(const String& d, int n, const uint16_t* ms, uint16_t zeroMs) {
   File f = FFat.open(d + "/meta", "w");
   if (!f) return false;
   uint8_t head[2] = {(uint8_t)(n & 0xFF), (uint8_t)(n >> 8)};
   f.write(head, 2);
   for (int i = 0; i < n; i++) {
     uint8_t b[2] = {(uint8_t)(ms[i] & 0xFF), (uint8_t)(ms[i] >> 8)};
+    f.write(b, 2);
+  }
+  if (zeroMs) {
+    uint8_t b[2] = {(uint8_t)(zeroMs & 0xFF), (uint8_t)(zeroMs >> 8)};
     f.write(b, 2);
   }
   f.close();
@@ -103,7 +110,14 @@ void writeEmbedded() {
     out.close();
     ms[i] = STATION_NUMBER_CLIPS[i].ms;
   }
-  writeMeta(d, STATION_NUMBER_COUNT, ms);
+  File zero = FFat.open(d + "/0.mp3", "w");
+  if (!zero || zero.write(STATION_NUMBER_ZERO.data, STATION_NUMBER_ZERO.len) != STATION_NUMBER_ZERO.len) {
+    Serial.println("Błąd zapisu nagrania 0");
+    if (zero) zero.close();
+    return;
+  }
+  zero.close();
+  writeMeta(d, STATION_NUMBER_COUNT, ms, STATION_NUMBER_ZERO.ms);
   File marker = FFat.open(d + "/crc", "w");
   marker.print(crc);
   marker.close();
@@ -265,8 +279,24 @@ bool explodePack(const String& tmp, const String& lang) {
     }
     out.close();
   }
+  // Dodatek za nagraniami: "ZERO", len (u32), ms (u16), nagranie „zero”. Starsze paczki go nie mają.
+  uint16_t zeroMs = 0;
+  uint8_t z[10];
+  FFat.remove(d + "/0.mp3");
+  if (f.read(z, 10) == 10 && memcmp(z, "ZERO", 4) == 0) {
+    uint32_t left = z[4] | (z[5] << 8) | (z[6] << 16) | ((uint32_t)z[7] << 24);
+    File out = FFat.open(d + "/0.mp3", "w");
+    if (!out) { error = "no space on FFat"; f.close(); return false; }
+    while (left) {
+      size_t chunk = f.read(buf, min((uint32_t)sizeof(buf), left));
+      if (!chunk || out.write(buf, chunk) != chunk) { error = "pack is truncated"; out.close(); f.close(); return false; }
+      left -= chunk;
+    }
+    out.close();
+    zeroMs = z[8] | (z[9] << 8);
+  }
   f.close();
-  return writeMeta(d, n, ms);
+  return writeMeta(d, n, ms, zeroMs);
 }
 
 State runDownload() {
@@ -339,6 +369,32 @@ int count() { return activeCount; }
 uint16_t clipMs(int index) { return index >= 0 && index < activeCount ? activeMs[index] : 0; }
 void clipPath(int index, char* buf, size_t len) { snprintf(buf, len, "/n/%s/%d.mp3", activeLang, index + 1); }
 const char* active() { return activeLang; }
+
+uint32_t writeDigits(int value, const char* path) {
+  if (!isReady || value < 0 || value > 999 || count() < 9) return 0;
+  // „Zero” aktywnego języka, a gdy jego paczka jest sprzed dodatku z zerem — wkompilowane.
+  String zeroPath = String("/n/") + (activeZeroMs ? activeLang : STATION_NUMBER_LANG) + "/0.mp3";
+  uint16_t zeroMs = activeZeroMs ? activeZeroMs : STATION_NUMBER_ZERO.ms;
+  File out = FFat.open(path, "w");
+  if (!out) return 0;
+  // Nagrania to same ramki MP3 tego samego formatu (bez ID3 i Xing), więc wystarczy je skleić.
+  String digits(value);
+  bool ok = true;
+  uint32_t ms = 0;
+  for (char c : digits) {
+    char clip[24];
+    if (c == '0') strlcpy(clip, zeroPath.c_str(), sizeof clip);
+    else clipPath(c - '1', clip, sizeof clip);
+    File in = FFat.open(clip, "r");
+    if (!in) { ok = false; break; }
+    uint8_t buf[512];
+    for (size_t n; (n = in.read(buf, sizeof buf)) > 0;) ok &= out.write(buf, n) == n;
+    in.close();
+    ms += c == '0' ? zeroMs : clipMs(c - '1');
+  }
+  out.close();
+  return ok ? ms : 0;
+}
 const char* embedded() { return STATION_NUMBER_LANG; }
 
 bool isPresent(const String& code) {

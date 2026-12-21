@@ -12,6 +12,7 @@ extern "C" esp_err_t __wrap_esp_wifi_set_storage(wifi_storage_t) { return __real
 
 #if defined(RADIO_IDF_BUILD) && defined(CONFIG_BT_NIMBLE_ENABLED) && defined(CONFIG_NETWORK_PROV_NETWORK_TYPE_WIFI)
 
+#include <Preferences.h>
 #include <WiFi.h>
 #include <network_provisioning/manager.h>
 #include <protocomm_ble.h>
@@ -28,6 +29,8 @@ extern "C" bool bleInUse(void) { return true; }
 
 namespace bleprov {
 namespace {
+
+constexpr uint8_t SAY_ADDRESS_STARTS = 2;  // najwyżej tyle startów z adresem po konfiguracji
 
 enum class State : uint8_t { Off, Waiting, Joining, Joined, Failed };
 volatile State state = State::Off;
@@ -109,7 +112,8 @@ void start(const String& name) {
   Serial.printf("Bluetooth: konfiguracja Wi-Fi jako \"%s\" (aplikacja ESP BLE Provisioning)\n", service.c_str());
 }
 
-void tick() {
+bool tick() {
+  bool joinedNow = false;
   if (state == State::Joined && joinedMs == 0) {
     char s[33], p[65];
     portENTER_CRITICAL(&lock);
@@ -124,15 +128,42 @@ void tick() {
     memset(pass, 0, sizeof pass);
     portEXIT_CRITICAL(&lock);
     joinedMs = millis();
+    joinedNow = true;
   }
-  // Kilka sekund, żeby aplikacja odczytała „połączono”, potem restart: radio wstaje w nowej sieci.
-  if (joinedMs && millis() - joinedMs > 5000) {
+  // Kilka sekund, żeby aplikacja odczytała „połączono”, a radio powiedziało adres, potem restart:
+  // radio wstaje w nowej sieci (DHCP daje mu zwykle ten sam adres, bo MAC się nie zmienia).
+  if (joinedMs && millis() - joinedMs > 8000) {
     Serial.println("Bluetooth: sieć ustawiona, restart");
+    Preferences p;
+    p.begin("radio", false);
+    p.putUChar("sayIp", SAY_ADDRESS_STARTS);  // przy następnych startach adres, aż ktoś otworzy stronę
+    p.end();
     ESP.restart();
   }
+  return joinedNow;
 }
 
 bool active() { return connected || state == State::Joining || state == State::Joined; }
+
+bool takeSayAddress() {
+  Preferences p;
+  p.begin("radio", false);
+  uint8_t left = p.isKey("sayIp") ? p.getUChar("sayIp", 0) : 0;
+  if (left > 1) p.putUChar("sayIp", left - 1);
+  else if (p.isKey("sayIp")) p.remove("sayIp");
+  p.end();
+  return left > 0;
+}
+
+void addressSeen() {
+  Preferences p;
+  p.begin("radio", false);
+  if (p.isKey("sayIp")) {
+    p.remove("sayIp");
+    Serial.println("Adres: strona otwarta, radio przestaje mówić adres przy starcie");
+  }
+  p.end();
+}
 
 }  // namespace bleprov
 
@@ -141,9 +172,11 @@ bool active() { return connected || state == State::Joining || state == State::J
 namespace bleprov {
 void start(const String&) {}
 void release() {}
-void tick() {}
+bool tick() { return false; }
 bool active() { return false; }
 bool available() { return false; }
+bool takeSayAddress() { return false; }
+void addressSeen() {}
 }  // namespace bleprov
 
 #endif

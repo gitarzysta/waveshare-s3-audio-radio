@@ -29,5 +29,14 @@ Format paczki (little-endian): `"SNP1"`, format (u16=1), count (u16), count×{le
 dalej count nagrań MP3 po kolei. Parsuje go `radio/numbers.cpp` (musi zgadzać się
 `numbers::PACK_FORMAT`).
 
+Za nagraniami numerów jest dodatek z nagraniem „zero”: `"ZERO"`, len (u32), ms (u16), nagranie MP3.
+Radio mówi nim liczby cyfra po cyfrze (ostatnią liczbę adresu IP po konfiguracji przez Bluetooth);
+na FFat to plik `/n/<lang>/0.mp3`. Wersje radia sprzed dodatku czytają z paczki tylko count nagrań,
+więc dla nich nic się nie zmienia.
+
+Nagrania są w repozytorium, a każda synteza tego samego tekstu daje inne bajty. Żeby dograć coś do
+istniejącego kompletu bez ruszania reszty, dodaj `--keep`: generator bierze wtedy nagrania z paczki
+podanej w `--pack` bajt w bajt i syntezuje tylko brakujące.
+
 Po regeneracji zbuduj radio (`arduino-cli compile --profile audio-board radio`) i zrób wydanie —
 workflow wgra paczki i `numbers.tsv`, a radio pokaże nowe języki po „Znajdź więcej języków".

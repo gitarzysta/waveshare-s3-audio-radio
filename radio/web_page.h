@@ -1050,7 +1050,7 @@ $('annFind').onclick=async()=>{
 
 // ---------- Wi-Fi ----------
 
-async function wifiInfo(){try{wifi=await (await fetch('/api/wifi',{cache:'no-store'})).json();renderWifi()}catch(e){}}
+async function wifiInfo(){try{wifi=await (await fetch('/api/wifi?page=1',{cache:'no-store'})).json();renderWifi()}catch(e){}}
 
 const savedNames=()=>wifi.saved.map(s=>s.ssid);
 let ipTouched=false,nameTouched=false;

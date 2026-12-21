@@ -1461,6 +1461,10 @@ void handleScan() {
 }
 
 void handleWifiInfo() {
+  // Strona radia otwarta w jego sieci (jej skrypt dopisuje page=1; samo „/” ze skanera się nie liczy):
+  // po konfiguracji przez Bluetooth radio przestaje mówić adres przy starcie. Nie osobne zapytanie,
+  // bo blokery reklam (np. Brave Shields) potrafią odciąć coś, co wygląda na śledzenie.
+  if (!apMode && server.hasArg("page")) bleprov::addressSeen();
   static const char* REASONS[] = {"none", "failed", "button"};
   String json = String("{\"ap\":") + (apMode ? "true" : "false") + ",\"name\":\"" + deviceName + "\",\"apName\":\"" + hotspotName() +
                 "\",\"apAddr\":\"" + AP_IP.toString() + "\",\"connected\":\"" +
@@ -1505,6 +1509,37 @@ void handleSaveWifi() {
   Serial.printf("Nowa sieć Wi-Fi \"%s\", restart\n", ssid.c_str());
   sendOk();
   restartAtMs = millis() + RESTART_DELAY_MS;
+}
+
+// Ostatnia liczba adresu IP cyfra po cyfrze (np. „1, 6, 2” dla x.x.x.162), przy bieżącej głośności:
+// po konfiguracji przez Bluetooth aplikacja nie pokazuje adresu radia, a pierwsze trzy liczby
+// użytkownik zna ze swojej sieci.
+// Zwraca długość nagrania w ms (0 = nic nie mówi).
+uint32_t sayAddress() {
+  static const char* IP_FILE = "/ip.mp3";
+  int last = WiFi.localIP()[3];
+  uint32_t ms = fsReady ? numbers::writeDigits(last, IP_FILE) : 0;
+  if (!ms) {
+    Serial.println("Adres: brak nagrań cyfr");
+    return 0;
+  }
+  Serial.printf("Adres: mówię %d\n", last);
+  sendAudio(AudioCmd::PlayFile, IP_FILE, 0);
+  return ms;
+}
+
+// Wznowienie grania po wypowiedzeniu adresu przy starcie (0 = nic).
+uint32_t resumeAtMs = 0;
+
+void tickResume() {
+  if (!resumeAtMs || (int32_t)(millis() - resumeAtMs) < 0) return;
+  resumeAtMs = 0;
+  if (playing) return;
+  // Bez zapowiedzi numeru stacji, cokolwiek mówią ustawienia: „1, 6, 2”, a zaraz po nim „1” myli.
+  bool announce = announceEnabled;
+  announceEnabled = false;
+  play(currentStation);
+  announceEnabled = announce;
 }
 
 // Hotspot i klient Wi-Fi działają naraz (WIFI_AP_STA); hotspot przechodzi przy tym na kanał routera,
@@ -2228,7 +2263,10 @@ void setup() {
       Serial.printf("Strona: http://%s.local\n", deviceName.c_str());
     }
     setupRoutes();
-    if (resume) play(currentStation);
+    // Po konfiguracji przez Bluetooth, do otwarcia strony: adres, a po nim (jeśli grało) stacja.
+    uint32_t sayMs = bleprov::takeSayAddress() ? sayAddress() : 0;
+    if (resume && sayMs) resumeAtMs = millis() + sayMs + 500;
+    else if (resume) play(currentStation);
   } else {
     startAccessPoint(setupOnce        ? SetupReason::Button
                      : !wifinet::empty() ? SetupReason::ConnectFailed
@@ -2244,7 +2282,8 @@ void loop() {
   if (apMode) dns.processNextRequest();
   checkSetupIdle();
   tickJoin();
-  bleprov::tick();
+  tickResume();
+  if (bleprov::tick()) sayAddress();  // sieć z aplikacji połączona: adres już teraz, przed restartem
   if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) {
     if (apMode) {
       // Pożegnanie z gośćmi hotspotu: telefon od razu wraca do swojej sieci, zamiast przez kilka
