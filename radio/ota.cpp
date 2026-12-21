@@ -230,10 +230,11 @@ void installTask(void*) {
 }
 
 bool spawn(TaskFunction_t fn, const char* name) {
-  // Duży stos: uzgadnianie TLS ze sprawdzaniem certyfikatu. Rdzeń 0, z dala od zadania audio.
-  // Priorytet 0 (jak IDLE0): w ESP-IDF 6 uzgadnianie z GitHubem liczy się bez przerwy ponad 5 s,
-  // a z priorytetem 1 IDLE0 nie dostawał wtedy procesora i watchdog zadań restartował radio.
-  if (xTaskCreatePinnedToCore(fn, name, 12288, nullptr, 0, nullptr, 0) == pdPASS) return true;
+  // Duży stos: uzgadnianie TLS ze sprawdzaniem certyfikatu. Rdzeń 1: uzgadnianie z GitHubem liczy
+  // się ok. 2 s bez przerwy, a rdzeń 0 obsługuje w tym czasie każdy odebrany pakiet (Wi-Fi, lwIP),
+  // więc tam ruch w sieci wydłużał je ponad limit watchdoga zadań (IDLE0, 5 s) i radio się
+  // restartowało. Radio na ten czas milczy (pauseForOta), więc dekoder nie potrzebuje rdzenia 1.
+  if (xTaskCreatePinnedToCore(fn, name, 12288, nullptr, 1, nullptr, 1) == pdPASS) return true;
   error = "out of memory for the task";
   st = State::Error;
   return false;
