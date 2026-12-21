@@ -1,6 +1,9 @@
 #include "linkstats.h"
 
 #ifdef RADIO_IDF_BUILD
+#include <esp_netif.h>
+#include <esp_netif_net_stack.h>
+#include "lwip/netif.h"
 #include "lwip/tcp.h"
 #include "lwip/prot/tcp.h"
 
@@ -13,6 +16,32 @@ volatile uint32_t segCount, oooCount, gapCount, dupCount;
 const tcp_pcb* lastPcb;
 constexpr uint32_t MAX_AHEAD = 2 * TCP_WND;  // TCP_WND z lwipopts (okno odbioru)
 uint32_t furthestEnd;
+
+volatile uint32_t rxUni, rxMulti, rxBcast;
+struct netif* sta = nullptr;
+netif_input_fn realInput = nullptr;
+
+// Wstawiona w miejsce funkcji input interfejsu stacji: sterownik Wi-Fi woła ją dla każdej odebranej
+// ramki. Ramka zaczyna się od adresu docelowego; najmłodszy bit pierwszego bajtu = adres grupowy.
+err_t countInput(struct pbuf* p, struct netif* inp) {
+  if (p->len >= 6) {
+    const uint8_t* dst = (const uint8_t*)p->payload;
+    if (!(dst[0] & 1)) rxUni = rxUni + 1;
+    else if ((dst[0] & dst[1] & dst[2] & dst[3] & dst[4] & dst[5]) == 0xFF) rxBcast = rxBcast + 1;
+    else rxMulti = rxMulti + 1;
+  }
+  return realInput(p, inp);
+}
+
+// Interfejs stacji powstaje dopiero z Wi-Fi (i od nowa po zmianie trybu), więc tick() próbuje co próbkę.
+void hookStation() {
+  esp_netif_t* handle = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  struct netif* nif = handle ? (struct netif*)esp_netif_get_netif_impl(handle) : nullptr;
+  if (!nif || !nif->input || nif->input == countInput) return;
+  sta = nif;
+  realInput = nif->input;
+  nif->input = countInput;
+}
 }  // namespace
 
 // Haczyk LWIP_HOOK_TCP_INPACKET_PCB (idf/main/linkstats_hook.h): lwIP woła go w wątku tcpip dla
@@ -54,6 +83,13 @@ Counts total() {
   c.dup = dupCount;
   return c;
 }
+Frames rxTotal() {
+  Frames f;
+  f.uni = rxUni;
+  f.multi = rxMulti;
+  f.bcast = rxBcast;
+  return f;
+}
 }  // namespace linkstats
 
 #else
@@ -61,6 +97,7 @@ Counts total() {
 namespace linkstats {
 bool available() { return false; }
 Counts total() { return Counts(); }
+Frames rxTotal() { return Frames(); }
 }  // namespace linkstats
 
 #endif
@@ -71,6 +108,7 @@ namespace {
 constexpr uint32_t SAMPLE_MS = 10000;
 constexpr int SAMPLES = 7;  // 6 odstępów po 10 s = minuta
 Counts ring[SAMPLES];
+Frames rxRing[SAMPLES];
 int head = 0, filled = 0;
 uint32_t lastSampleMs = 0;
 }  // namespace
@@ -78,7 +116,11 @@ uint32_t lastSampleMs = 0;
 void tick() {
   if (!available() || (filled && millis() - lastSampleMs < SAMPLE_MS)) return;
   lastSampleMs = millis();
+#ifdef RADIO_IDF_BUILD
+  hookStation();
+#endif
   ring[head] = total();
+  rxRing[head] = rxTotal();
   head = (head + 1) % SAMPLES;
   if (filled < SAMPLES) filled++;
 }
@@ -91,6 +133,16 @@ Counts lastMinute() {
   d.ooo = now.ooo - old.ooo;
   d.gaps = now.gaps - old.gaps;
   d.dup = now.dup - old.dup;
+  return d;
+}
+
+Frames rxLastMinute() {
+  Frames now = rxTotal(), d;
+  if (!filled) return d;
+  const Frames& old = rxRing[filled < SAMPLES ? 0 : head];  // najstarsza próbka
+  d.uni = now.uni - old.uni;
+  d.multi = now.multi - old.multi;
+  d.bcast = now.bcast - old.bcast;
   return d;
 }
 
