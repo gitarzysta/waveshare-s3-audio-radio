@@ -68,6 +68,43 @@ String serialize() {
   return out;
 }
 
+// To, co się zmienia przy samym łączeniu (punkt dostępowy, kanał, czas ostatniego użycia), leży osobno
+// w kluczu "meta": wiersze ssid, bssid, kanał, czas. Lista z hasłami zapisuje się tylko wtedy, gdy
+// zmieni się sieć, hasło, ustawienia albo kolejność — NVS nie nadpisuje w miejscu, więc każdy zapis
+// zostawiał we flashu kolejną, tylko oznaczoną jako skasowana, kopię haseł.
+String serializeCreds() {
+  String out;
+  for (const Network& n : nets) out += n.ssid + '\t' + n.pass + '\t' + n.ipcfg + '\t' + (n.hidden ? '1' : '0') + '\n';
+  return out;
+}
+
+String serializeMeta() {
+  String out;
+  for (const Network& n : nets)
+    out += n.ssid + '\t' + bssidHex(n.bssid) + '\t' + String(n.channel) + '\t' + String(n.lastUsed) + '\n';
+  return out;
+}
+
+void parseMeta(const String& data) {
+  int start = 0;
+  while (start < (int)data.length()) {
+    int nl = data.indexOf('\n', start);
+    String line = data.substring(start, nl < 0 ? data.length() : nl);
+    start = nl < 0 ? data.length() : nl + 1;
+    int t1 = line.indexOf('\t'), t2 = line.indexOf('\t', t1 + 1), t3 = line.indexOf('\t', t2 + 1);
+    if (t1 < 0 || t2 < 0 || t3 < 0) continue;
+    int i = find(line.substring(0, t1));
+    if (i < 0) continue;
+    String b = line.substring(t1 + 1, t2);
+    if (b.length() == 12)
+      for (int k = 0; k < 6; k++) nets[i].bssid[k] = strtoul(b.substring(k * 2, k * 2 + 2).c_str(), nullptr, 16);
+    nets[i].channel = line.substring(t2 + 1, t3).toInt();
+    nets[i].lastUsed = strtoul(line.substring(t3 + 1).c_str(), nullptr, 10);
+  }
+}
+
+String savedCreds, savedMeta;  // co ostatnio trafiło do NVS
+
 void parse(const String& data) {
   nets.clear();
   int start = 0;
@@ -124,9 +161,15 @@ void syncLegacy() {
 void save() {
   Preferences p;
   p.begin("wifi", false);
-  p.putString("list", serialize());
+  String creds = serializeCreds(), meta = serializeMeta();
+  bool credsChanged = creds != savedCreds;
+  // Lista nadal ma pełne wiersze (z punktem dostępowym i czasem), bo starsze wersje czytają tylko ją.
+  if (credsChanged) p.putString("list", serialize());
+  if (meta != savedMeta) p.putString("meta", meta);
   p.end();
-  syncLegacy();
+  savedCreds = creds;
+  savedMeta = meta;
+  if (credsChanged) syncLegacy();
 }
 
 void moveToFront(int i) {
@@ -229,6 +272,9 @@ void begin() {
   p.begin("wifi", false);
   bool have = p.isKey("list");
   if (have) parse(p.getString("list", ""));
+  savedCreds = serializeCreds();
+  if (p.isKey("meta")) parseMeta(p.getString("meta", ""));
+  savedMeta = serializeMeta();
   p.end();
   if (!have) {  // pierwsza wersja z listą: przenieś sieć główną i zapasową
     Preferences r;
