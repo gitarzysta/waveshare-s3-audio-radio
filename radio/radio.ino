@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "Audio.h"
+#include "bleprov.h"
 #include "board.h"
 #include "catchall.h"
 #include "i18n.h"
@@ -1917,6 +1918,7 @@ void startAccessPoint(SetupReason reason) {
   if (MDNS.begin(deviceName.c_str())) MDNS.addService("http", "tcp", 80);  // http://<nazwa>.local także w hotspocie
   Serial.printf("Tryb konfiguracji: połącz się z \"%s\" i otwórz http://%s\n", hotspotSsid.c_str(),
                 WiFi.softAPIP().toString().c_str());
+  bleprov::start(deviceName);  // obok hotspotu: sieć można też podać z aplikacji przez Bluetooth
 }
 
 // Hotspot po nieudanym łączeniu (np. router wstaje dłużej niż radio po zaniku prądu) albo
@@ -1928,7 +1930,7 @@ void checkSetupIdle() {
   if (!apMode || now - lastCheck < 1000) return;
   lastCheck = now;
   if (joinState == Join::Connecting || joinState == Join::Connected) lastGuestMs = now;  // tym rządzi tickJoin()
-  if (lastGuestMs == 0 || WiFi.softAPgetStationNum() > 0) lastGuestMs = now;
+  if (lastGuestMs == 0 || WiFi.softAPgetStationNum() > 0 || bleprov::active()) lastGuestMs = now;
   else if (now - lastGuestMs > SETUP_IDLE_RESTART_MS && !wifinet::empty() && !alarmRinging()) {  // budzik z układu RTC dzwoni też tu
     Serial.println("Nikt nie konfiguruje Wi-Fi – ponawiam łączenie z zapisaną siecią");
     ESP.restart();
@@ -2218,6 +2220,7 @@ void setup() {
 
   if (!setupOnce && connectWifi()) {
     Serial.printf("Połączono, IP: %s\n", WiFi.localIP().toString().c_str());
+    bleprov::release();
     configTzTime(tz::posix(), "pool.ntp.org", "time.google.com");
     mics::setClapDetection(clapEnabled, clapSensitivity);
     if (MDNS.begin(deviceName.c_str())) {
@@ -2241,6 +2244,7 @@ void loop() {
   if (apMode) dns.processNextRequest();
   checkSetupIdle();
   tickJoin();
+  bleprov::tick();
   if (restartAtMs && (int32_t)(millis() - restartAtMs) >= 0) {
     if (apMode) {
       // Pożegnanie z gośćmi hotspotu: telefon od razu wraca do swojej sieci, zamiast przez kilka

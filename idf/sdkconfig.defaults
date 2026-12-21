@@ -137,8 +137,25 @@ CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
 # the image header, no build paths in the code and the debug information. (__DATE__ and __TIME__
 # in the sketch follow SOURCE_DATE_EPOCH, which the release workflow sets to the commit's time.)
 CONFIG_APP_REPRODUCIBLE_BUILD=y
-# Bluetooth is not used by the sketch
-# CONFIG_BT_ENABLED is not set
+# Bluetooth only for Wi-Fi setup over BLE (radio/bleprov.cpp, the "ESP BLE Provisioning" app), and
+# only in setup mode; in normal play it is never started. NimBLE as a peripheral with one connection,
+# its buffers in PSRAM, no Bluetooth 5 features. Security 1 (x25519 + AES-CTR) for the provisioning
+# session, which ESP-IDF 6 leaves off by default.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_CONTROLLER_ENABLED=y
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+# CONFIG_BT_NIMBLE_ROLE_OBSERVER is not set
+# CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT is not set
+CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
+# Not needed by provisioning: security 2 (SRP6a), the GATT client, the stack's log messages and
+# error names (the log text alone was 41 KB of the image)
+# CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_2 is not set
+# CONFIG_BT_NIMBLE_GATT_CLIENT is not set
+CONFIG_BT_NIMBLE_LOG_LEVEL_NONE=y
+# CONFIG_BT_NIMBLE_PRINT_ERR_NAME is not set
+CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
 # The sketch's loop() with the web server runs on core 0, with Wi-Fi and the update checks; core 1
 # is left to the sound (the library's decoder is moved there by the sketch, see RADIO_IDF_BUILD)
 CONFIG_ARDUINO_RUN_CORE0=y
