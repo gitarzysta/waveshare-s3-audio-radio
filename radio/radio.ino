@@ -1672,6 +1672,9 @@ void handleDiag() {
     json += ",\"link\":{\"segs\":" + String(t.segs) + jsonField("gaps", t.gaps) + jsonField("ooo", t.ooo) +
             jsonField("dup", t.dup) + jsonField("segs60", m.segs) + jsonField("gaps60", m.gaps) +
             jsonField("ooo60", m.ooo) + jsonField("dup60", m.dup) + "}";
+    linkstats::Frames r = linkstats::rxTotal(), r60 = linkstats::rxLastMinute();
+    json += ",\"rx\":{\"uni\":" + String(r.uni) + jsonField("multi", r.multi) + jsonField("bcast", r.bcast) +
+            jsonField("uni60", r60.uni) + jsonField("multi60", r60.multi) + jsonField("bcast60", r60.bcast) + "}";
   }
   json += "}";
   server.send(200, "application/json", json);
