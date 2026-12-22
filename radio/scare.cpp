@@ -184,9 +184,9 @@ bool startDownload(const String& url) {
   dlUrl = url;
   error = "";
   dlState = Download::Busy;
-  // Duży stos: uzgadnianie SSL. Priorytet 0 (jak IDLE0), bo uzgadnianie liczy się na rdzeniu 0
-  // tak długo, że z priorytetem 1 restartował radio watchdog zadań (ota.cpp, spawn()).
-  if (xTaskCreatePinnedToCore(downloadTask, "scareDl", 12288, nullptr, 0, nullptr, 0) != pdPASS) {
+  // Duży stos: uzgadnianie SSL. Rdzeń 1, z dala od obsługi sieci (ota.cpp, spawn()); dekoder ma
+  // wyższy priorytet, więc pobieranie przez zwykłe HTTP przy grającym radiu mu nie przeszkadza.
+  if (xTaskCreatePinnedToCore(downloadTask, "scareDl", 12288, nullptr, 1, nullptr, 1) != pdPASS) {
     error = "out of memory";
     dlState = Download::Error;
   }
