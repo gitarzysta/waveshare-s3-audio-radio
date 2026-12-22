@@ -16,9 +16,20 @@ struct Counts {
   uint32_t dup = 0;   // powtórzone
 };
 
+// Ramki odebrane z sieci Wi-Fi (interfejs stacji), według adresu docelowego: do radia, grupowe
+// (multicast) i do wszystkich (broadcast). Każdą obsługuje rdzeń 0, zanim cokolwiek z nią zrobimy,
+// więc ruch w sieci, także nie do radia, zabiera mu czas: po tym widać sieć, w której dużo się dzieje.
+struct Frames {
+  uint32_t uni = 0;
+  uint32_t multi = 0;
+  uint32_t bcast = 0;
+};
+
 bool available();
 Counts total();       // od startu
 Counts lastMinute();  // przyrost w ostatniej minucie (dokładność 10 s)
+Frames rxTotal();
+Frames rxLastMinute();
 void tick();          // z loop(): próbka co 10 s do licznika z ostatniej minuty
 
 }  // namespace linkstats

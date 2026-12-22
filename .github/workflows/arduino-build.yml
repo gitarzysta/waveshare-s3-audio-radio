@@ -5,9 +5,9 @@ name: Build arduino-cli
 
 on:
   push:
-    paths: ['radio/**', '.github/workflows/arduino-build.yml']
+    paths: ['radio/**', 'tools/gen_web_gz.py', '.github/workflows/arduino-build.yml']
   pull_request:
-    paths: ['radio/**', '.github/workflows/arduino-build.yml']
+    paths: ['radio/**', 'tools/gen_web_gz.py', '.github/workflows/arduino-build.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,11 @@ jobs:
       # Każdy słownik (radio/i18n_*.h) musi mieć wszystkie klucze strony i te same zmienne.
       - name: Tłumaczenia
         run: python3 tools/i18n.py
+
+      # Strona, słowniki i strefy idą do programu spakowane: radio/web_gz.h nie ma w repozytorium,
+      # arduino-cli go nie robi (build ESP-IDF tak, idf/main/CMakeLists.txt).
+      - name: Spakowane teksty strony
+        run: python3 tools/gen_web_gz.py
 
       - name: Kompilacja
         run: arduino-cli compile --profile audio-board radio

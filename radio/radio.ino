@@ -52,7 +52,12 @@
 #include "scare.h"
 #include "timezone.h"
 #include "version.h"
-#include "web_page.h"
+#include "favicon.h"
+#if !__has_include("web_gz.h")
+#error "Brak radio/web_gz.h: uruchom python tools/gen_web_gz.py (build ESP-IDF robi to sam)"
+#endif
+#include "web_gz.h"
+#include "webgz.h"
 
 static const char* DEFAULT_NAME = "radio";
 static const uint32_t RECONNECT_DELAY_MS = 5000;
@@ -1667,6 +1672,9 @@ void handleDiag() {
     json += ",\"link\":{\"segs\":" + String(t.segs) + jsonField("gaps", t.gaps) + jsonField("ooo", t.ooo) +
             jsonField("dup", t.dup) + jsonField("segs60", m.segs) + jsonField("gaps60", m.gaps) +
             jsonField("ooo60", m.ooo) + jsonField("dup60", m.dup) + "}";
+    linkstats::Frames r = linkstats::rxTotal(), r60 = linkstats::rxLastMinute();
+    json += ",\"rx\":{\"uni\":" + String(r.uni) + jsonField("multi", r.multi) + jsonField("bcast", r.bcast) +
+            jsonField("uni60", r60.uni) + jsonField("multi60", r60.multi) + jsonField("bcast60", r60.bcast) + "}";
   }
   json += "}";
   server.send(200, "application/json", json);
@@ -1750,8 +1758,9 @@ bool addDateHeader(WebServer& s, Middleware::Callback next) {
 }
 
 void setupRoutes() {
-  const char* collect[] = {"Origin"};  // Host serwer trzyma sam; Origin trzeba zebrać jawnie
-  server.collectHeaders(collect, 1);
+  // Host serwer trzyma sam; Origin i Accept-Encoding (gzip dla strony) trzeba zebrać jawnie
+  const char* collect[] = {"Origin", webgz::ACCEPT_ENCODING};
+  server.collectHeaders(collect, 2);
   server.addMiddleware(blockCrossSite);  // odrzuca POST z obcej strony, zanim zmieni stan radia
   server.addMiddleware(addDateHeader);  // przed każdą odpowiedzią, też dla nieznanych adresów
   server.on("/favicon.svg", HTTP_GET, sendFavicon);
@@ -1765,14 +1774,14 @@ void setupRoutes() {
       server.send(302, "text/plain", "");
       return;
     }
-    server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
+    webgz::send(server, 200, "text/html; charset=utf-8", INDEX_HTML);
   });
   // Słowniki tłumaczeń strony (też w trybie konfiguracji, bo strona jest ta sama).
   for (const I18nLang& l : I18N_LANGS) {
-    const char* json = l.json;
+    const webgz::Asset* json = &l.json;
     server.on(String("/i18n/") + l.code + ".json", HTTP_GET, [json] {
       server.sendHeader("Cache-Control", "no-cache");  // po aktualizacji firmware'u słownik może być inny
-      server.send_P(200, "application/json; charset=utf-8", json);
+      webgz::send(server, 200, "application/json; charset=utf-8", *json);
     });
   }
   server.on("/api/scan", HTTP_GET, handleScan);
@@ -1845,7 +1854,7 @@ void setupRoutes() {
       tz::startDetect();
       server.send(200, "application/json", tz::json());
     });
-    server.on("/api/tz/zones", HTTP_GET, [] { server.send_P(200, "text/plain; charset=utf-8", tz::table()); });
+    server.on("/api/tz/zones", HTTP_GET, [] { webgz::send(server, 200, "text/plain; charset=utf-8", tz::table()); });
     server.on("/api/ota", HTTP_GET, [] { server.send(200, "application/json", ota::statusJson()); });
     server.on("/api/ota/check", HTTP_POST, handleOtaCheck);
     server.on("/api/ota/install", HTTP_POST, handleOtaInstall);
@@ -2172,6 +2181,7 @@ void setup() {
   audio.setPinout(board::I2S_BCLK, board::I2S_LRCK, board::I2S_DOUT, board::I2S_MCLK);
   if (!enlargeDecoderStack(audio)) Serial.println("Brak pamięci na stos dekodera – nie będzie dźwięku");
   audio.setOutputSampleRate(Audio::SR_48000);  // kodek skonfigurowany na stałe 48 kHz
+  audio.setConnectionTimeout(3000, 5000);
 #ifdef RADIO_IDF_BUILD
   // Jeden głośnik: ES8311 gra tylko lewy kanał, więc biblioteka miesza oba w jeden. Tylko w buildzie
   // ESP-IDF, bo stereo2mono() biblioteki 4.0.0 pisze poza bufor (poprawka w idf/components/
