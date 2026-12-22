@@ -8,9 +8,9 @@ name: Build ESP-IDF
 
 on:
   push:
-    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', '.github/workflows/idf-build.yml']
+    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', 'tools/gen_web_gz.py', '.github/workflows/idf-build.yml']
   pull_request:
-    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', '.github/workflows/idf-build.yml']
+    paths: ['idf/**', 'radio/**', 'tools/ino2cpp.py', 'tools/gen_web_gz.py', '.github/workflows/idf-build.yml']
   workflow_dispatch:
 
 permissions:

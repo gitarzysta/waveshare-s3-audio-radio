@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
+#include "webgz.h"
+
 // Strefa czasowa: nazwa IANA (np. Europe/Warsaw) w Preferences "tz", reguła POSIX z tabeli
 // timezones.h (generuje ją tools/gen_timezones.py). Wykrywanie i zapis to dwa kroki: na żądanie ze
 // strony radio pyta usługę geolokalizacji po adresie IP (ip-api.com, zwykłe HTTP, bez drugiego
@@ -26,6 +28,6 @@ bool set(const String& name, String& error);
 bool startDetect();  // wykrywanie na żądanie (przycisk na stronie); wynik w json(), bez zapisu
 
 String json();             // /api/tz
-const char* table();       // cała tabela (PROGMEM) dla strony: lista do wyboru i stare nazwy
+const webgz::Asset& table();  // cała tabela (spakowana) dla strony: lista do wyboru i stare nazwy
 
 }  // namespace tz

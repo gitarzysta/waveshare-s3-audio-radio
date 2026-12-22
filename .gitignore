@@ -6,6 +6,9 @@
 # Stan eFuse — zawiera MAC i unikalny identyfikator płytki
 backup/efuse-summary.txt
 
+# Spakowane teksty strony, generuje tools/gen_web_gz.py (build ESP-IDF sam, przed arduino-cli ręcznie)
+radio/web_gz.h
+
 # Arduino / PlatformIO / ESP-IDF
 build/
 .pio/

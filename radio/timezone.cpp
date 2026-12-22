@@ -5,7 +5,7 @@
 #include <WiFi.h>
 #include <time.h>
 
-#include "timezones.h"
+#include "web_gz.h"  // TIMEZONES spakowane z timezones.h (python tools/gen_web_gz.py)
 
 namespace tz {
 namespace {
@@ -22,12 +22,18 @@ char detected[48];         // nazwa z usługi, zapisuje zadanie wykrywania
 String detectedName;       // ostatnia rozpoznana nazwa: propozycja dla strony, niczego nie zapisuje
 String detectError;
 
+// Tabela rozpakowana przy pierwszym użyciu i trzymana w PSRAM (ok. 13 KB).
+const char* zones() {
+  static char* table = webgz::inflate(TIMEZONES);
+  return table ? table : "";
+}
+
 // Reguła POSIX dla nazwy z tabeli; stara nazwa prowadzi do obecnej (canonical = jej nazwa).
 bool lookup(const String& name, String& rule, String& canonical) {
   if (name.isEmpty() || name.length() >= 48) return false;
   String want = name;
   for (int hop = 0; hop < 2; hop++) {
-    const char* p = TIMEZONES;
+    const char* p = zones();
     while (*p) {
       const char* tab = strchr(p, '\t');
       const char* end = strchr(p, '\n');
@@ -162,6 +168,6 @@ String json() {
          "\",\"detectError\":\"" + detectError + "\"}";
 }
 
-const char* table() { return TIMEZONES; }
+const webgz::Asset& table() { return TIMEZONES; }
 
 }  // namespace tz

@@ -47,9 +47,12 @@ Press K1/+ and K3/- together for the sleep timer (30, 60, 90 minutes, off). The 
 You need [arduino-cli](https://arduino.github.io/arduino-cli/). The board core and library versions are pinned in [radio/sketch.yaml](radio/sketch.yaml) (esp32 core 4.0.0, ESP32-audioI2S 4.0.0, Adafruit NeoPixel 1.15.5). The releases are built from the same sketch with ESP-IDF, which allows a larger TCP window and TLS memory in PSRAM; see [idf/README.md](idf/README.md) to build that variant yourself.
 
 ```bash
+python tools/gen_web_gz.py
 arduino-cli compile --profile audio-board radio
 arduino-cli upload --profile audio-board radio --port COM8
 ```
+
+The first line packs the web page, the translations and the time zone table into `radio/web_gz.h` (gzipped, not kept in git); run it again after changing `radio/web_page.h`, `radio/i18n_<code>.h` or `radio/timezones.h`. The ESP-IDF build does this by itself.
 
 Replace `COM8` with your port. On the first start the radio opens a hotspot whose name is `Radio` followed by an address. Connect to it, open your browser, type that address (any other works too) and pick your network: the page shows the address the radio got in that network, and tapping it closes the hotspot and opens the radio. The radio is then at that address and at `http://radio.local`.
 
