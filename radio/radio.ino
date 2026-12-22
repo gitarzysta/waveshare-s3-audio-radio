@@ -2181,6 +2181,7 @@ void setup() {
   audio.setPinout(board::I2S_BCLK, board::I2S_LRCK, board::I2S_DOUT, board::I2S_MCLK);
   if (!enlargeDecoderStack(audio)) Serial.println("Brak pamięci na stos dekodera – nie będzie dźwięku");
   audio.setOutputSampleRate(Audio::SR_48000);  // kodek skonfigurowany na stałe 48 kHz
+  audio.setConnectionTimeout(3000, 5000);
 #ifdef RADIO_IDF_BUILD
   // Jeden głośnik: ES8311 gra tylko lewy kanał, więc biblioteka miesza oba w jeden. Tylko w buildzie
   // ESP-IDF, bo stereo2mono() biblioteki 4.0.0 pisze poza bufor (poprawka w idf/components/
