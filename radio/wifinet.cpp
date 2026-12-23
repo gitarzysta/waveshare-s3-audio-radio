@@ -32,6 +32,7 @@ constexpr uint32_t TRY_TIMEOUT_MS = 8000;
 constexpr uint32_t HIDDEN_TIMEOUT_MS = 10000;
 constexpr uint32_t SCAN_MS_PER_CHANNEL = 120;
 constexpr int AVG_SAMPLES = 30;  // co 1 s
+constexpr uint32_t REJOIN_EVERY_MS = 15000;  // bez sieci: ponowne łączenie co tyle
 
 std::vector<Network> nets;
 struct Seen {
@@ -49,6 +50,7 @@ int samples[AVG_SAMPLES];
 int sampleCount = 0, sampleNext = 0;
 uint32_t lastSampleMs = 0, lastRoamMs = 0;
 bool roamScanning = false;
+uint32_t downSinceMs = 0, lastRejoinMs = 0;
 
 bool validText(const String& s) { return s.indexOf('\t') < 0 && s.indexOf('\n') < 0; }
 
@@ -494,7 +496,26 @@ int averageRssi() {
 
 bool tick(bool playing, bool trouble) {
   uint32_t now = millis();
-  if (!WiFi.isConnected()) return false;
+  if (!WiFi.isConnected()) {
+    // Rdzeń sam ponawia połączenie tylko po części powodów rozłączenia. Pożegnanie od routera
+    // (disassoc z powodem 8, ASSOC_LEAVE, np. przy jego restarcie) bierze za nasze własne
+    // WiFi.disconnect() i nie robi nic, więc radio zostawało bez sieci do wyłączenia zasilania.
+    if (connected.isEmpty()) return false;
+    if (!downSinceMs) {
+      downSinceMs = now ? now : 1;
+      lastRejoinMs = now;
+    }
+    if (now - lastRejoinMs >= REJOIN_EVERY_MS) {
+      lastRejoinMs = now;
+      Serial.printf("Wi-Fi: bez sieci od %lu s, łączę ponownie\n", (unsigned long)((now - downSinceMs) / 1000));
+      WiFi.reconnect();
+    }
+    return false;
+  }
+  if (downSinceMs) {
+    Serial.printf("Wi-Fi: sieć wróciła po %lu s\n", (unsigned long)((now - downSinceMs) / 1000));
+    downSinceMs = 0;
+  }
 
   // Czas ostatniego użycia sieci: dopiero gdy zegar jest znany (NTP albo układ RTC), raz na start.
   if (!stamped && !nets.empty() && nets[0].ssid == connected && rtclock::valid()) {
