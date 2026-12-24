@@ -1,0 +1,104 @@
+VU and spectrum readings no longer go through the info queue. The playback task overwrites one
+slot per meter and loop() hands the newest reading out once. Before, a reading was queued every
+50 ms, also during silence, and only loop() emptied the queue, so while loop() waited for the
+network they piled up and took the internal heap.
+Upstream: proposed, not in the library yet.
+
+diff --git a/src/Audio.cpp b/src/Audio.cpp
+index 0c42262..1d2dacf 100644
+--- a/src/Audio.cpp
++++ b/src/Audio.cpp
+@@ -7988,8 +7988,8 @@ const char* Audio::getVersion() {
+ // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+ bool Audio::get_info() {
+ 
+-    std::lock_guard<std::mutex> lock(mutex_info);
+-    if (m_info_queue.queue.empty()) return false;
++    mutex_info.lock();
++    bool any = !m_info_queue.queue.empty();
+ 
+     while (m_info_queue.queue.size()) {
+         msg_t                     i = {0};
+@@ -8008,6 +8008,39 @@ bool Audio::get_info() {
+         audio_info_callback(i);
+         m_info_queue.queue.pop_front();
+     }
++    mutex_info.unlock();
++    if (deliverMeter(evt_vu, m_meter_vu)) any = true;
++    if (deliverMeter(evt_spectrum, m_meter_spectrum)) any = true;
++    return any;
++}
++// —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
++// Hands out the newest VU or spectrum reading, if there is one that was not handed out yet. The text is
++// made here, in the task that calls loop(), not in the playback task.
++bool Audio::deliverMeter(event_t e, meter_reading_t& m) {
++
++    msg_t i = {0};
++    {
++        std::lock_guard<std::mutex> lock(mutex_info);
++        if (!m.fresh || !audio_info_callback) return false;
++        m.fresh = false;
++        i.vec1 = m.vec1;
++        i.vec2 = m.vec2;
++    }
++    const std::vector<uint32_t>& v = i.vec1;
++    ps_ptr<char>                 txt;
++    if (e == evt_vu && v.size() >= 4)
++        txt.assignf("l: {:03}, r: {:03}, pl: {:03}, pr: {:03}", v[0], v[1], v[2], v[3]);
++    else if (e == evt_spectrum && v.size() >= 15)
++        txt.assignf("0...14: {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9],
++                    v[10], v[11], v[12], v[13], v[14]);
++    else
++        txt.assign("???");
++    i.msg = txt.c_get();
++    i.e = e;
++    i.s = eventStr[e];
++    i.i2s_num = m_i2s_items.i2s_num;
++
++    audio_info_callback(i);
+     return true;
+ }
+ // —————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————————
+diff --git a/src/Audio.h b/src/Audio.h
+index 3ebc2b5..194dbc8 100644
+--- a/src/Audio.h
++++ b/src/Audio.h
+@@ -691,6 +691,17 @@ class Audio {
+         void                           reset() { queue.clear(); }
+     } m_info_queue;
+ 
++    // The newest VU and the newest spectrum reading (under mutex_info). Only the newest one is worth
++    // showing, so the playback task overwrites it here and loop() hands it out once. Nothing is queued,
++    // so readings cannot pile up while loop() waits for the network, and nothing is allocated or
++    // formatted per reading in the playback task.
++    struct meter_reading_t {
++        std::vector<uint32_t> vec1;
++        std::vector<uint32_t> vec2;
++        bool                  fresh = false;
++    } m_meter_vu, m_meter_spectrum;
++    bool deliverMeter(event_t e, meter_reading_t& m);
++
+     inline uint8_t sampleToVU(int32_t sample) {
+         uint32_t mag;
+         if (sample < 0)
+@@ -760,11 +771,18 @@ class Audio {
+     }
+     //-------------------------------------------------------------------------------------------------------------------
+     static bool info(Audio& instance, event_t e, const std::vector<uint32_t>& v, const std::vector<uint32_t>& p = {}) {
++        if (e == evt_vu || e == evt_spectrum) { // not queued: see meter_reading_t
++            std::lock_guard<std::mutex> lock(instance.mutex_info);
++            if (!audio_info_callback) return false;
++            meter_reading_t& m = (e == evt_vu) ? instance.m_meter_vu : instance.m_meter_spectrum;
++            m.vec1.assign(v.begin(), v.end());
++            m.vec2.assign(p.begin(), p.end());
++            m.fresh = true;
++            return true;
++        }
+         ps_ptr<char> txt;
+         switch (e) {
+             case evt_image: txt.assignf("APIC found at pos {}", v[0]); break;
+-            case evt_vu: txt.assignf("l: {:03}, r: {:03}, pl: {:03}, pr: {:03}", v[0], v[1], v[2], v[3]); break;
+-            case evt_spectrum: txt.assignf("0...14: {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}, {:03}", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14]); break;
+             default: txt.assign("???"); break;
+         }
+         return enqueueInfo(instance, e, std::move(txt), 0, 0, std::vector<uint32_t>(v), std::vector<uint32_t>(p));
