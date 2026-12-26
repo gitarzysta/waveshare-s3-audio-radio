@@ -1656,8 +1656,9 @@ void handleDiag() {
           jsonField("ip", WiFi.localIP().toString()) + jsonField("mask", WiFi.subnetMask().toString()) +
           jsonField("gw", WiFi.gatewayIP().toString()) + jsonField("dns", WiFi.dnsIP().toString()) +
           jsonField("mac", macStr) + jsonField("host", deviceName + ".local") + "}";
+  float temp = temperatureRead();  // NAN without a reading; JSON has no NaN, so it goes out as null
   json += ",\"sys\":{\"uptime\":" + String(millis() / 1000) + jsonField("reset", resetReasonText()) +
-          ",\"temp\":" + String(temperatureRead(), 1) + jsonField("heap", ESP.getFreeHeap()) +
+          ",\"temp\":" + (isfinite(temp) ? String(temp, 1) : String("null")) + jsonField("heap", ESP.getFreeHeap()) +
           jsonField("heapMin", ESP.getMinFreeHeap()) + jsonField("psram", ESP.getFreePsram()) +
           jsonField("psramSize", ESP.getPsramSize()) + jsonField("cpu", ESP.getCpuFreqMHz()) +
           jsonField("flash", ESP.getFlashChipSize()) + jsonField("fs", fsReady ? (long)FFat.usedBytes() : -1L) +
